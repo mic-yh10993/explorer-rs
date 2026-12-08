@@ -44,6 +44,7 @@ jobs:
         with:
           command: build
           flags: --release --target x86_64-pc-windows-msvc
+        timeout-minutes: 15
 
       - name: Verify binary
         run: |
