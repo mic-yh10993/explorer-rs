@@ -1,5 +1,4 @@
 //! Application model and state management
-
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -202,16 +201,21 @@ impl Settings {
     const SETTINGS_KEY: &'static str = "Software\\ExplorerRs\\Settings";
 
     pub fn load() -> anyhow::Result<Self> {
-        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-        let (key, _) = hkcu.create_sub_key(Self::SETTINGS_KEY)?;
-        // Deserialize from registry values - simplified for now
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok((key, _)) = hkcu.create_sub_key(Self::SETTINGS_KEY) {
+            // Read settings from registry - simplified for now
+        }
         Ok(Self::default())
     }
 
     pub fn save(&self) -> anyhow::Result<()> {
-        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-        let (key, _) = hkcu.create_sub_key(Self::SETTINGS_KEY)?;
-        // Save to registry - simplified for now
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        if let Ok((key, _)) = hkcu.create_sub_key(Self::SETTINGS_KEY) {
+            // Write settings to registry - simplified for now
+        }
         Ok(())
     }
 }

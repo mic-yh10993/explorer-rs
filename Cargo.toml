@@ -38,13 +38,16 @@ notify = "6.1"
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+bincode = "1.3"
 
 dirs = "5.0"
 winreg = "0.11"
 
 image = { version = "0.24", features = ["png", "ico", "bmp"] }
 
-# Dev dependencies only - not compiled in release
+# Shell extension modules
+shell-ext = { path = "src/shell_ext" }
+
 [dev-dependencies]
 anyhow = "1.0"
 
