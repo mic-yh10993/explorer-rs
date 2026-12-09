@@ -35,10 +35,14 @@ jobs:
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
-      - name: Cargo check with full output and error capture
+      - name: Cargo check with explicit output capture
         run: |
-          cargo check -v 2>&1
-          echo "Exit code: $LASTEXITCODE"
+          cargo check -v 2>&1 | Tee-Object -FilePath cargo_check_output.txt
+          $exitCode = $LASTEXITCODE
+          echo "CARGO CHECK EXIT CODE: $exitCode"
+          echo "--- Full output ---"
+          Get-Content cargo_check_output.txt
+          exit $exitCode
         timeout-minutes: 30
 
   test:
