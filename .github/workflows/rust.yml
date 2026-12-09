@@ -26,6 +26,12 @@ jobs:
       - name: Show Rust version
         run: rustc --version && cargo --version
 
+      - name: Show PATH
+        run: echo $env:PATH
+
+      - name: Check cargo location
+        run: where cargo
+
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
