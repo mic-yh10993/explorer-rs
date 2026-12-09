@@ -90,7 +90,7 @@ impl IShellExtInit for PropertySheetHandler {
             
             let mut pmedium: Option<STGMEDIUM> = None;
             
-            let hr = p_data_object->GetData(&fmtetc, &mut pmedium);
+            let hr = (*p_data_object).GetData(&fmtetc, &mut pmedium);
             
             if hr == HRESULT(0) && pmedium.is_some() {
                 // We have HDROP data - extract file paths

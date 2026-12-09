@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use windows::core::HWND;
+use windows::Win32::Foundation::HWND;
 
 /// Application-wide state
 #[derive(Debug, Clone, Serialize, Deserialize)]

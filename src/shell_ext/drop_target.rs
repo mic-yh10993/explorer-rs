@@ -138,7 +138,7 @@ impl IDropTarget for DropTargetHandler {
             let mut pmedium: Option<TYMED> = None;
             
             // Get the data from the data object
-            let hr = p_data->GetData(&fmtetc, &mut pmedium);
+            let hr = (*p_data).GetData(&fmtetc, &mut pmedium);
             
             if hr == HRESULT(0) && pmedium.is_some() {
                 // We have drop data - extract file paths
