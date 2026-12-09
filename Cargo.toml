@@ -45,8 +45,7 @@ winreg = "0.11"
 
 image = { version = "0.24", features = ["png", "ico", "bmp"] }
 
-# Shell extension modules
-shell-ext = { path = "src/shell_ext" }
+
 
 [dev-dependencies]
 anyhow = "1.0"
