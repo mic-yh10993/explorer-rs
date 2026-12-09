@@ -331,23 +331,23 @@ fn set_window_long_ptr_listview_style(list_view: HWND, mode: FolderViewMode) -> 
         match mode {
             FolderViewMode::IconsLarge => {
                 style |= LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
-                style &= ~(LVS_REPORT | LVS_SMALLICON);
+                style &= !(LVS_REPORT | LVS_SMALLICON);
             }
             FolderViewMode::IconsSmall => {
                 style |= LVS_ICON | LVS_SMALLICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
-                style &= ~LVS_REPORT;
+                style &= !LVS_REPORT;
             }
             FolderViewMode::List | FolderViewMode::Details => {
                 style |= LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
-                style &= ~(LVS_ICON | LVS_SMALLICON);
+                style &= !(LVS_ICON | LVS_SMALLICON);
             }
             FolderViewMode::Tiles => {
                 style |= LVS_TILEVIEW | LVS_SINGLESEL | LVS_SHOWSELALWAYS;
-                style &= ~(LVS_ICON | LVS_REPORT | LVS_SMALLICON);
+                style &= !(LVS_ICON | LVS_REPORT | LVS_SMALLICON);
             }
             FolderViewMode::Content => {
                 style |= LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_TYPE;
-                style &= ~(LVS_ICON | LVS_SMALLICON);
+                style &= !(LVS_ICON | LVS_SMALLICON);
             }
         }
 

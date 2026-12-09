@@ -228,7 +228,7 @@ impl DwmHelper {
                     hwnd,
                     DWMWINDOWATTRIBUTE(37), // DWMWA_WINDOW_ACCENT_COLOR
                     &color_struct as *const DWMWINDOWCOLOR as *const _,
-                    std::mem::size_of<DWMWINDOWCOLOR>() as u32,
+                    std::mem::size_of::<DWMWINDOWCOLOR>() as u32,
                 );
             }
 
@@ -238,7 +238,7 @@ impl DwmHelper {
                 DWMWINDOWATTRIBUTE(19), // DWMWA_USE_IMMERSIVE_DARK_MODE or accent policy
                 &accent_state as *const u32 as *const _,
                 std::mem::size_of::<u32>() as u32,
-            )
+            );
         }
     }
 

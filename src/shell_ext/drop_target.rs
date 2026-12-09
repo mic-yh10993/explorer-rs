@@ -80,7 +80,7 @@ impl IDropTarget for DropTargetHandler {
         unsafe {
             // Query the data object for file data
             let mut p_drop_source: Option<IDataObject> = None;
-            let hr = p_data->QueryGetData(&FORMATETC {
+            let hr = (*p_data).QueryGetData(&FORMATETC {
                 cfFormat: CF_HDROP,
                 ptd: null_mut(),
                 dwAspect: DAS_TEXT,
