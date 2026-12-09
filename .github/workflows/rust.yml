@@ -35,32 +35,7 @@ jobs:
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
-      - name: Create minimal Cargo.toml for testing
-        run: |
-          @"
-          [package]
-          name = "test-build"
-          version = "0.1.0"
-          edition = "2021"
-
-          [dependencies]
-          windows = { version = "0.58", features = [
-            "Win32_Foundation",
-            "Win32_UI_WindowsAndMessaging",
-          ] }
-          "@ > Cargo.test.toml
-
-      - name: Test minimal build
-        run: |
-          mv Cargo.toml Cargo.toml.bak
-          mv Cargo.test.toml Cargo.toml
-          cargo check -v 2>&1
-        timeout-minutes: 30
-
-      - name: Restore original Cargo.toml
-        run: mv Cargo.toml.bak Cargo.toml
-
-      - name: Cargo check (original)
+      - name: Cargo check
         run: cargo check -v 2>&1
         timeout-minutes: 30
 
