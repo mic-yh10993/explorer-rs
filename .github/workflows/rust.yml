@@ -37,12 +37,10 @@ jobs:
 
       - name: Cargo check with explicit output capture
         run: |
-          cargo check -v 2>&1 | Tee-Object -FilePath cargo_check_output.txt
-          $exitCode = $LASTEXITCODE
-          echo "CARGO CHECK EXIT CODE: $exitCode"
-          echo "--- Full output ---"
-          Get-Content cargo_check_output.txt
-          exit $exitCode
+          $result = cargo check -v 2>&1
+          Write-Host "CARGO CHECK RESULT:"
+          Write-Host $result
+          exit $LASTEXITCODE
         timeout-minutes: 30
 
   test:
