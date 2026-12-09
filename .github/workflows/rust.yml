@@ -35,8 +35,10 @@ jobs:
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
-      - name: Cargo check with full output
-        run: cargo check -v 2>&1
+      - name: Cargo check with full output and error capture
+        run: |
+          cargo check -v 2>&1
+          echo "Exit code: $LASTEXITCODE"
         timeout-minutes: 30
 
   test:
