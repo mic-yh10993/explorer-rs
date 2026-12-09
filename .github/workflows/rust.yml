@@ -35,12 +35,12 @@ jobs:
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
-      - name: Cargo check
-        run: cargo check -v 2>&1
+      - name: Cargo check with full output
+        run: cargo check -v 2>&1 || (echo "CARGO CHECK FAILED" && exit 1)
         timeout-minutes: 30
 
       - name: Build release
-        run: cargo build --release -v 2>&1
+        run: cargo build --release -v 2>&1 || (echo "BUILD RELEASE FAILED" && exit 1)
         timeout-minutes: 60
         env:
           RUST_BACKTRACE: 1
