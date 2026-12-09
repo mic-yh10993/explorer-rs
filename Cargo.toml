@@ -28,10 +28,6 @@ windows = { version = "0.58", features = [
     "Win32_UI_Accessibility",
     "Win32_UI_Shell_Common",
     "Win32_UI_HiDpi",
-    "Win32_System_SystemServices",
-    "Win32_System_WindowsProgramming",
-    "Win32_System_Variant",
-    "Win32_System_Ole",
 ] }
 windows-core = "0.58"
 windows-result = "0.58"
@@ -49,8 +45,6 @@ dirs = "5.0"
 winreg = "0.11"
 
 image = { version = "0.24", features = ["png", "ico", "bmp"] }
-
-
 
 [dev-dependencies]
 anyhow = "1.0"
