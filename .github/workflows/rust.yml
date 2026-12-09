@@ -35,13 +35,21 @@ jobs:
       - name: Show Cargo.toml
         run: cat Cargo.toml
 
-      - name: Cargo check with explicit output capture
+      - name: Cargo check with artifact output
         run: |
           $result = cargo check -v 2>&1
           Write-Host "CARGO CHECK RESULT:"
           Write-Host $result
+          $result | Out-File -FilePath cargo_check_output.txt -Encoding utf8
           exit $LASTEXITCODE
         timeout-minutes: 30
+
+      - name: Upload cargo check output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-check-output
+          path: cargo_check_output.txt
 
   test:
     name: Run Tests
