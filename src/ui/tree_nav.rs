@@ -5,7 +5,6 @@ use windows::core::{PCWSTR, Result as WinResult};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
-use std::path::PathBuf;
 
 /// Tree view node types
 #[derive(Debug, Clone, Copy, PartialEq)]

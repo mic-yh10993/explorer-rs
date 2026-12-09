@@ -1,7 +1,7 @@
 //! Property sheet handler for file/folder properties
 //! Implements IShellExtInit and IPropertySheetExt interfaces
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR};
+use windows::core::{GUID, HRESULT, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;

@@ -1,12 +1,11 @@
 //! Shell drop target for drag-and-drop file operations
 //! Implements IDropTarget interface for ExplorerRs drag-and-drop support
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR};
-use windows::Win32::Foundation::{POINT, RECT};
+use windows::core::{GUID, HRESULT, PCWSTR};
+use windows::Win32::Foundation::{POINT, RECT, HWND};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// IDropTarget interface GUID: 00000000-C000-0000-0000-000000000046

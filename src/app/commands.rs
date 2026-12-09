@@ -2,7 +2,8 @@
 //! Implements SHFileOperation, IFileOperation with progress callbacks and cancellation support
 
 use std::path::PathBuf;
-use windows::core::{PCWSTR, Result as WinError, GUID, HRESULT};
+use anyhow::Result;
+use windows::core::{PCWSTR, GUID, HRESULT};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;

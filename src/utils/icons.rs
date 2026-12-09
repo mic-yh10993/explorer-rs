@@ -2,11 +2,9 @@
 //! Extracts icons from Windows Shell, file types, and provides thumbnail preview support
 //! Uses SHGetFileInfo, System Image List, and IThumbnailProvider for comprehensive icon support
 
-use windows::core::{PCWSTR, Result as WinError, GUID, HSTDERR};
+use windows::core::{GUID, HSTDERR};
 use windows::Win32::Foundation::*;
-use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
-use windows::Win32::UI::Shell::Common::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
