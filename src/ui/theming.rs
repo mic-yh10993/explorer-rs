@@ -2,11 +2,9 @@
 //! Manages Windows theme integration including DWM attributes, registry theme reading,
 /// and system color palette for proper Explorer appearance replication
 
-use windows::core::{PCWSTR, Result as WinResult, GUID, HRESULT};
+use windows::core::HRESULT;
 use windows::Win32::Foundation::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Dwm::*;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Current theme state
 #[derive(Debug, Clone, Copy, PartialEq)]

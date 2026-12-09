@@ -5,7 +5,6 @@ use windows::core::{Interface, GUID, HRESULT, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 // ITaskbarList3 GUID: 56FDF344-FD6D-11d0-958A-006097C9A090
 const IID_ITaskbarList3: GUID = GUID::from_u128(0x56FDF344FD6D11D0958A006097C9A090);

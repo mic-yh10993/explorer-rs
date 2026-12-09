@@ -4,8 +4,6 @@ use windows::core::{w, PCWSTR, Result as WinResult};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
-use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub struct D2DContext {
     pub factory: ID2D1Factory1,
