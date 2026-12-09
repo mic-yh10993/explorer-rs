@@ -345,15 +345,8 @@ impl MainWindow {
     }
 }
 
-/// Entry point for the application
-pub fn run_application(hinstance: HINSTANCE) -> ! {
-    // Create the application model
-    let app = Arc::new(crate::app::App::new().unwrap_or_else(|_| {
-        // Fallback app if initialization fails
-        // In a real app, we'd handle this more gracefully
-        std::process::exit(1);
-    }));
-
+/// Entry point for the application with pre-created app
+pub fn run_application(app: std::sync::Arc<crate::app::App>, hinstance: HINSTANCE) -> ! {
     // Create and run the main window
     let main_window = MainWindow::new(app, hinstance)
         .unwrap_or_else(|e| {

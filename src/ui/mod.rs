@@ -9,9 +9,16 @@ pub mod theming;
 pub mod d2d;
 
 use crate::app::App;
+use windows::Win32::Foundation::HINSTANCE;
 
 /// Run the UI message loop
 pub fn run(app: std::sync::Arc<App>) -> anyhow::Result<()> {
-    window::create_main_window(app.clone())?;
+    // Get module handle
+    let hinstance = unsafe {
+        windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?
+    };
+    
+    // Run the application (this never returns)
+    window::run_application(app, hinstance);
     Ok(())
 }
