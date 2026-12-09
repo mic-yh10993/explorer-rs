@@ -30,11 +30,11 @@ jobs:
         run: cat Cargo.toml
 
       - name: Cargo check (msvc)
-        run: cargo check --target x86_64-pc-windows-msvc
+        run: cargo check --target x86_64-pc-windows-msvc -v 2>&1
         timeout-minutes: 30
 
       - name: Build release (msvc)
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --release --target x86_64-pc-windows-msvc -v 2>&1
         timeout-minutes: 60
         env:
           RUST_BACKTRACE: 1
