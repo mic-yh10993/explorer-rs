@@ -2,7 +2,7 @@
 //! Extracts icons from Windows Shell, file types, and provides thumbnail preview support
 //! Uses SHGetFileInfo, System Image List, and IThumbnailProvider for comprehensive icon support
 
-use windows::core::{GUID, HSTDERR};
+use windows::core::{GUID};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Shell::*;
 use std::path::PathBuf;
