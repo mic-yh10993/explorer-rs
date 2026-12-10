@@ -2,6 +2,7 @@
 //! Implements SysListView32 (WC_LISTVIEW) with full column support
 //! This is the core "details" view of Windows Explorer
 
+use anyhow::Result;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
