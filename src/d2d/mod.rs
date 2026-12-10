@@ -1,8 +1,8 @@
 //! Direct2D rendering context wrapper
 //! Provides hardware-accelerated 2D rendering for the application
 
-use windows::core::{Interface, Result as WinError};
-use windows::Win32::Foundation::HWND;
+use windows::core::{Interface, w, Result as WinError};
+use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use std::sync::Mutex;

@@ -1,7 +1,7 @@
 //! Explorer frame - toolbar, address bar, search box
 
 use windows::core::{w, PCWSTR, Result as WinResult};
-use windows::Win32::Foundation::{HWND, HINSTANCE};
+use windows::Win32::Foundation::{HWND, HINSTANCE, RECT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
 

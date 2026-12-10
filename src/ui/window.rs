@@ -1,10 +1,13 @@
 //! Main application window and message loop
 //! Integrates all UI components into a functional Windows Explorer-like window
 
-use windows::core::PCWSTR;
+use anyhow::Result;
+use windows::core::{PCWSTR, w};
 use windows::Win32::Foundation::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::Graphics::Direct2D::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::Controls::*;
 use crate::app::App;
 use std::sync::Arc;
 use std::time::Instant;
