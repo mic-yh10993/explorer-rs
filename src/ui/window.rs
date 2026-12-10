@@ -1,7 +1,7 @@
 //! Main application window and message loop
 //! Integrates all UI components into a functional Windows Explorer-like window
 
-use windows::core::{PCWSTR, Result as WinError, GUID};
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::Graphics::Direct2D::*;

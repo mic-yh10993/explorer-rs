@@ -3,11 +3,10 @@
 //! This implements the full IContextMenu interface to enable right-click menus in Windows Explorer
 
 use windows::core::{Interface, GUID, HRESULT, PCWSTR};
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 // IContextMenu interface GUID: 0002C13E-0000-0000-C000-000000000010
 const IID_IContextMenu: GUID = GUID::from_u128(0x0002C13E000000108000000000000010);
