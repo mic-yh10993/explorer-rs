@@ -3,7 +3,7 @@
 //! This is the core "details" view of Windows Explorer
 
 use anyhow::Result;
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, w};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;

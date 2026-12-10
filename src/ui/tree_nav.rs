@@ -1,7 +1,7 @@
 //! Navigation tree - folders, drives, network
 //! Implements SysTreeView32 (WC_TREEVIEW) with drive enumeration and folder navigation
 
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, w};
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
