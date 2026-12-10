@@ -3,11 +3,12 @@
 
 use std::path::PathBuf;
 use anyhow::Result;
-use windows::core::{PCWSTR, HRESULT};
+use windows::core::{PCWSTR, HRESULT, GUID};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use std::sync::mpsc;
+use std::ptr::null_mut;
 
 // File operation progress callback data
 struct ProgressData {
