@@ -1,4 +1,5 @@
 //! Application model and state management
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -213,6 +214,7 @@ impl Settings {
     pub fn save(&self) -> anyhow::Result<()> {
         use winreg::RegKey;
         use winreg::enums::HKEY_CURRENT_USER;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         if let Ok((key, _)) = hkcu.create_sub_key(Self::SETTINGS_KEY) {
             // Write settings to registry - simplified for now
         }
