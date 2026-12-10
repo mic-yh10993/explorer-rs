@@ -4,7 +4,7 @@
 
 use windows::core::HRESULT;
 use windows::Win32::Foundation::*;
-use windows::Win32::UI::Dwm::*;
+use windows::Win32::Graphics::Dwm::*;
 
 /// Current theme state
 #[derive(Debug, Clone, Copy, PartialEq)]
