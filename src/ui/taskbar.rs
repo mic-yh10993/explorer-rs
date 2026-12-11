@@ -76,6 +76,7 @@ pub struct JumpListDestination {
 pub struct JumpListSeparator;
 
 /// Jump list file item
+#[derive(Debug)]
 pub struct JumpListFile {
     /// File path
     pub path: String,

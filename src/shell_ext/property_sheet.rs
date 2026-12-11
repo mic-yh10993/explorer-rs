@@ -117,11 +117,11 @@ impl PropertySheetProvider {
 
 /// Invoke a property sheet for a given window
 pub unsafe fn invoke_property_sheet(
-    owner: HWND,
+    _owner: HWND,
     pages: &[PropertySheetPage],
 ) -> Result<i32> {
     // Create an IPropertySheetProvider instance
-    let provider = PropertySheetProvider::new(pages.to_vec())?;
+    let _provider = PropertySheetProvider::new(pages.to_vec())?;
 
     // This is a stub - actual implementation would call OleCreatePropertySheetPage or
     // use the IPropertySheetProvider::CreatePropertySheetPage and IPropertySheetProvider::QueryPages

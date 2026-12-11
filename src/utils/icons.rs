@@ -182,7 +182,7 @@ impl SystemImageList {
                 }
                 IconType::Thumbnail => {
                     // Thumbnails need IThumbnailProvider
-                    return Self::get_thumbnail_icon(path);
+                    return self.get_thumbnail_icon(path);
                 }
             };
 
@@ -347,7 +347,7 @@ pub fn extract_large_icon(path: &str) -> Result<ExtractedIcon> {
 /// Extract folder icon
 pub fn extract_folder_icon(icon_type: IconType) -> Result<ExtractedIcon> {
     let image_list = SystemImageList::new()?;
-    image_list.get_folder_icon(icon_type)
+    SystemImageList::get_folder_icon(icon_type)
 }
 
 /// Extract thumbnail for a file path (uses IThumbnailProvider if available)

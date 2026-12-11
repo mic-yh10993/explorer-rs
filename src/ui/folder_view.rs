@@ -289,9 +289,9 @@ impl FolderView {
         l_param_sort: LPARAM,
     ) -> i32 {
         unsafe {
-            let item1 = l_param1 as *const FileItem;
-            let item2 = l_param2 as *const FileItem;
-            let sort_col = l_param_sort as i32;
+            let item1 = l_param1.0 as *const FileItem;
+            let item2 = l_param2.0 as *const FileItem;
+            let sort_col = l_param_sort.0 as i32;
 
             if item1.is_null() || item2.is_null() {
                 return 0;
@@ -340,7 +340,7 @@ impl FolderView {
 // Helper to set list view styles based on mode
 fn set_window_long_ptr_listview_style(list_view: HWND, mode: FolderViewMode) -> Result<()> {
     unsafe {
-        let mut style: i32 = GetWindowLongPtrW(list_view, GWL_STYLE).0 as i32;
+        let mut style: i32 = GetWindowLongPtrW(list_view, GWL_STYLE) as i32;
 
         match mode {
             FolderViewMode::IconsLarge => {

@@ -16,8 +16,7 @@ pub fn run(app: std::sync::Arc<App>) -> anyhow::Result<()> {
     let hinstance = unsafe {
         windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?
     };
-    
+
     // Run the application (this never returns)
-    window::run_application(app, hinstance);
-    Ok(())
+    window::run_application(app, hinstance.into());
 }

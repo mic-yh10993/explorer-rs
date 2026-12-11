@@ -19,7 +19,7 @@ impl Pidl {
                 None,
                 &mut pidl,
                 0,
-                std::ptr::null_mut(),
+                None,
             )?;
             Ok(Self { inner: pidl })
         }
@@ -27,8 +27,7 @@ impl Pidl {
 
     pub fn from_shell_item(item: &IShellItem) -> WinResult<Self> {
         unsafe {
-            let mut pidl: PIDLIST_ABSOLUTE = std::mem::zeroed();
-            SHGetIDListFromObject(item, &mut pidl)?;
+            let pidl: *mut ITEMIDLIST = SHGetIDListFromObject(item)?;
             Ok(Self { inner: pidl })
         }
     }
@@ -41,9 +40,16 @@ impl Pidl {
         // Convert PIDL back to path using SHGetPathFromIDList
         unsafe {
             let mut buf: [u16; 260] = [0; 260];
-            SHGetPathFromIDListW(self.inner, PWSTR::from_raw(buf.as_mut_ptr()))?;
-            let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
-            Ok(PathBuf::from(String::from_utf16_lossy(&buf[..len])))
+            let result = SHGetPathFromIDListW(self.inner, &mut buf);
+            if result.as_bool() {
+                let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
+                Ok(PathBuf::from(String::from_utf16_lossy(&buf[..len])))
+            } else {
+                Err(windows::core::Error::new(
+                    windows::core::HRESULT(0x80004005),
+                    "Failed to get path from PIDL"
+                ).into())
+            }
         }
     }
 }

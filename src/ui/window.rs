@@ -189,7 +189,7 @@ impl MainWindow {
     /// Calculate frames per second
     fn calculate_fps(&self) -> u32 {
         let now = Instant::now();
-        let elapsed = now.duration_since(self.last_paint);
+        let _elapsed = now.duration_since(self.last_paint);
         
         self.frame_count + 1
     }
@@ -209,7 +209,7 @@ impl MainWindow {
             "拖放文件",
         ));
 
-        for (i, file) in files.iter().enumerate() {
+        for (_i, _file) in files.iter().enumerate() {
             // Process each dropped file
             if let Some(ref mut prog) = self.progress {
                 prog.next();
