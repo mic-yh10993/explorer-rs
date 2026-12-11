@@ -3,24 +3,12 @@
 
 use windows::core::{GUID, IUnknown, PCWSTR, Result};
 use windows::Win32::Foundation::{HWND, HRESULT, null_mut};
-use windows::Win32::System::Com::{COM, IContextMenu, IContextMenu2, IContextMenu3};
+use windows::Win32::System::Com::*;
 use windows::Win32::System::Shell::ShellCommon::IShellFolder;
-use std::ffi::OsString;
-
-/// Context menu command IDs
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ContextMenuCommand {
-    /// Open file location
-    OpenLocation,
-    /// Copy path
-    CopyPath,
-    /// Properties
-    Properties,
-}
 
 /// IContextMenu implementation stub
 pub struct ContextMenuHandler {
-    command_id: ContextMenuCommand,
+    command_id: usize,
     /// Shell folder containing the selected items
     folder: IShellFolder,
     /// Item ID lists for the selected items
@@ -31,7 +19,7 @@ impl ContextMenuHandler {
     /// Create a new context menu handler
     pub fn new(folder: IShellFolder, selected_ids: Vec<Vec<u8>>) -> Result<Self> {
         Ok(Self {
-            command_id: ContextMenuCommand::OpenLocation,
+            command_id: 0,
             folder,
             selected_ids,
         })
@@ -48,44 +36,44 @@ impl ContextMenuHandler {
         u_flags: u32,
     ) -> HRESULT {
         unsafe {
-            // Add our menu items
-            let open_id = command_first;
-            let sep_id = command_first + 1;
-            let properties_id = command_first + 2;
+            // Build wide string helpers
+            let open_location = windows::core::w!("Open Location");
+            let copy_path = windows::core::w!("Copy Path");
+            let properties = windows::core::w!("Properties");
 
             // Add a separator
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_SEPARATOR as u32,
                 0,
-                0,
+                PCWSTR::null(),
             );
 
             // Add Open Location item
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                open_id,
-                PCWSTR::from_raw(L"Open Location\0").0 as isize,
+                command_first,
+                PCWSTR::from_raw(open_location.as_ptr()),
             );
 
             // Add Copy Path item
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                sep_id,
-                PCWSTR::from_raw(L"Copy Path\0").0 as isize,
+                command_first + 1,
+                PCWSTR::from_raw(copy_path.as_ptr()),
             );
 
             // Add Properties item
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                properties_id,
-                PCWSTR::from_raw(L"Properties\0").0 as isize,
+                command_first + 2,
+                PCWSTR::from_raw(properties.as_ptr()),
             );
 
-            // Return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0)
+            // Return S_OK
             HRESULT(0)
         }
     }
@@ -100,39 +88,20 @@ impl ContextMenuHandler {
         cch_max: u32,
     ) -> HRESULT {
         unsafe {
-            match u_command_id {
-                0 => {
-                    // Open Location
-                    let text = "Open Location";
-                    let chars_written = windows::core::w!(text).len();
-                    if cch_max > chars_written as u32 {
-                        let dst = std::slice::from_raw_mut(u_reserved);
-                        dst[..chars_written].copy_from_slice(text.as_bytes());
-                    }
-                    HRESULT(0)
-                }
-                1 => {
-                    // Copy Path
-                    let text = "Copy Path";
-                    let chars_written = windows::core::w!(text).len();
-                    if cch_max > chars_written as u32 {
-                        let dst = std::slice::from_raw_mut(u_reserved);
-                        dst[..chars_written].copy_from_slice(text.as_bytes());
-                    }
-                    HRESULT(0)
-                }
-                2 => {
-                    // Properties
-                    let text = "Properties";
-                    let chars_written = windows::core::w!(text).len();
-                    if cch_max > chars_written as u32 {
-                        let dst = std::slice::from_raw_mut(u_reserved);
-                        dst[..chars_written].copy_from_slice(text.as_bytes());
-                    }
-                    HRESULT(0)
-                }
-                _ => HRESULT(0x80004001), // E_NOTIMPL
+            let text = match u_command_id {
+                0 => windows::core::w!("Open Location"),
+                1 => windows::core::w!("Copy Path"),
+                2 => windows::core::w!("Properties"),
+                _ => return HRESULT(0x80004001), // E_NOTIMPL
+            };
+
+            let chars_written = text.len();
+            if cch_max > chars_written as u32 && !u_reserved.is_null() {
+                let dst = std::slice::from_raw_mut(u_reserved, cch_max as usize);
+                dst[..chars_written].copy_from_slice(text.as_wide());
             }
+
+            HRESULT(0)
         }
     }
 
@@ -140,16 +109,9 @@ impl ContextMenuHandler {
     /// Called by Explorer when a menu item is selected
     pub unsafe fn invoke_command(
         &self,
-        pici: *mut windows::Win32::System::Shell::Common::PIEDITCOMMAND,
+        _pici: *mut windows::Win32::System::Shell::Common::PIEDITCOMMAND,
     ) -> HRESULT {
-        unsafe {
-            if pici.is_null() {
-                return HRESULT(0x80004002); // E_INVALIDARG
-            }
-
-            let _ = pici;
-            HRESULT(0x80004001) // E_NOTIMPL
-        }
+        HRESULT(0x80004001) // E_NOTIMPL
     }
 }
 
