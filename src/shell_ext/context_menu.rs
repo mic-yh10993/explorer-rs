@@ -2,7 +2,7 @@
 //! Implements IContextMenu interface for ExplorerRs shell integration
 //! This implements the full IContextMenu interface to enable right-click menus in Windows Explorer
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR, Result, IUnknown};
+use windows::core::{GUID, HRESULT, PCWSTR, IUnknown, Result};
 use windows::Win32::Foundation::{HWND, HMENU, null_mut};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
@@ -37,7 +37,7 @@ impl ContextMenuHandler {
                     .copied()
                     .take_while(|&&c| c != 0)
                     .collect();
-                if let Ok(s) = std::str::from_utf16(&wide) {
+                if let Ok(s) = std::str::from_utf8(&wide) {
                     self.selected_paths.push(s.to_string());
                 }
             }
@@ -74,14 +74,20 @@ impl ContextMenuHandler {
     }
 }
 
-impl IUnknown for ContextMenuHandler {
-    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut IUnknown) -> HRESULT {
+// IUnknown implementation for ContextMenuHandler
+// Note: In windows-rs v0.58, IUnknown is a struct that provides the IUnknown base methods
+// We manually implement the COM methods rather than impl IUnknown as a trait
+
+impl ContextMenuHandler {
+    /// QueryInterface implementation
+    pub fn query_interface(&self, riid: *const GUID, ppv: *mut *mut ()) -> HRESULT {
         unsafe {
             let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
             let is_icontextmenu = *riid == IID_IContextMenu;
 
             if is_iunknown || is_icontextmenu {
-                ppv.write(self as *const _ as *mut IUnknown);
+                // Cast this to IUnknown and return
+                ppv.write(self as *const _ as *mut ());
                 self.add_ref();
                 HRESULT(0)
             } else {
@@ -91,11 +97,13 @@ impl IUnknown for ContextMenuHandler {
         }
     }
 
-    fn add_ref(&self) -> u32 {
+    /// AddRef implementation
+    pub fn add_ref(&self) -> u32 {
         self.ref_count.fetch_add(1, Ordering::Relaxed)
     }
 
-    fn release(&self) -> u32 {
+    /// Release implementation
+    pub fn release(&self) -> u32 {
         let count = self.ref_count.fetch_sub(1, Ordering::Relaxed) - 1;
         if count == 0 {
             std::mem::drop(self);
@@ -104,7 +112,8 @@ impl IUnknown for ContextMenuHandler {
     }
 }
 
-impl IContextMenu for ContextMenuHandler {
+// IContextMenu implementation for ContextMenuHandler
+impl ContextMenuHandler {
     fn get_context_menu(
         &self,
         pcmdf: *mut u32,
@@ -139,14 +148,15 @@ impl IContextMenu for ContextMenuHandler {
         &self,
         hwnd: HWND,
         lp: *mut u16,
-        p_reserved: *mut IUnknown,
-        p_context: *mut IUnknown,
+        p_reserved: *mut (),
+        p_context: *mut (),
         n_show_cmd: i32,
     ) -> HRESULT {
         unsafe {
             if !lp.is_null() {
                 let verb_str = std::slice::from_raw_parts(*lp, 100);
-                let verb_str = std::str::from_utf8_unchecked(verb_str)
+                let verb_str = std::str::from_utf8(verb_str)
+                    .unwrap_or("")
                     .trim_end_matches('\0')
                     .to_string();
 
@@ -185,12 +195,12 @@ pub struct ContextMenuHandlerVtbl {
 
 #[repr(C)]
 struct Vtbl {
-    query_interface: unsafe fn(*const ContextMenuHandler, *const GUID, *mut *mut IUnknown) -> HRESULT,
+    query_interface: unsafe fn(*const ContextMenuHandler, *const GUID, *mut *mut ()) -> HRESULT,
     add_ref: unsafe fn(*const ContextMenuHandler) -> u32,
     release: unsafe fn(*const ContextMenuHandler) -> u32,
     get_context_menu: unsafe fn(*const ContextMenuHandler, *mut u32, *mut u32, *mut u32) -> HRESULT,
     query_context_menu: unsafe fn(*const ContextMenuHandler, HMENU, u32, u32, u32, u32) -> HRESULT,
-    invoke_command: unsafe fn(*const ContextMenuHandler, HWND, *mut u16, *mut IUnknown, *mut IUnknown, i32) -> HRESULT,
+    invoke_command: unsafe fn(*const ContextMenuHandler, HWND, *mut u16, *mut (), *mut (), i32) -> HRESULT,
 }
 
 // Manual vtable construction
@@ -214,14 +224,14 @@ impl ContextMenuHandlerVtbl {
     fn query_interface_stub(
         this: *const ContextMenuHandler,
         riid: *const GUID,
-        ppv: *mut *mut IUnknown,
+        ppv: *mut *mut (),
     ) -> HRESULT {
         let handler = unsafe { &*this };
         let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
         let is_icontextmenu = *riid == IID_IContextMenu;
 
         if is_iunknown || is_icontextmenu {
-            ppv.write(handler as *const _ as *mut IUnknown);
+            ppv.write(handler as *const _ as *mut ());
             handler.add_ref();
             HRESULT(0)
         } else {
@@ -271,14 +281,15 @@ impl ContextMenuHandlerVtbl {
         handler: *const ContextMenuHandler,
         hwnd: HWND,
         lp: *mut u16,
-        p_reserved: *mut IUnknown,
-        p_context: *mut IUnknown,
+        p_reserved: *mut (),
+        p_context: *mut (),
         n_show_cmd: i32,
     ) -> HRESULT {
         let h = unsafe { &*handler };
         if !lp.is_null() {
             let verb_str = std::slice::from_raw_parts(*lp, 100);
-            let verb_str = std::str::from_utf8_unchecked(verb_str)
+            let verb_str = std::str::from_utf8(verb_str)
+                .unwrap_or("")
                 .trim_end_matches('\0')
                 .to_string();
 

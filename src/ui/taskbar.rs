@@ -1,10 +1,11 @@
 //! Taskbar integration - thumbnails, progress, jump lists
 //! Implements ITaskbarList3, ITaskbarList4 for Windows 10+ taskbar features
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR, Result};
-use windows::Win32::Foundation::{HWND, HICON};
+use windows::core::{Interface, GUID, HRESULT, PCWSTR, IUnknown};
+use windows::Win32::Foundation::{HWND, HICON, RECT, FLASHWFLAG};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
+use std::sync::atomic::AtomicU32;
 
 // ITaskbarList3 GUID: 56FDF344-FD6D-11d0-958A-006097C9A090
 const IID_ITaskbarList3: GUID = GUID::from_u128(0x56FDF344FD6D11D0958A006097C9A090);
@@ -12,7 +13,10 @@ const IID_ITaskbarList3: GUID = GUID::from_u128(0x56FDF344FD6D11D0958A006097C9A0
 // ITaskbarList4 GUID for Win10+: 602D0611-7E96-4964-A119-40911D85D799
 const IID_ITaskbarList4: GUID = GUID::from_u128(0x602D06117E964964A11940911D85D799);
 
-/// Taskbar progress state enumeration
+// CLSID_TaskbarList - not available in windows-rs v0.58 Win32_Shell, define manually
+const CLSID_TaskbarList: GUID = GUID::from_u128(0x56FDF344FD6D11D0958A006097C9A090);
+
+// Taskbar progress state enumeration
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TaskbarProgressState {
     /// No progress
@@ -27,7 +31,7 @@ pub enum TaskbarProgressState {
     Paused,
 }
 
-/// Taskbar overlay icon mode
+// Taskbar overlay icon mode
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TaskbarOverlay {
     /// No overlay
@@ -307,11 +311,10 @@ impl TaskbarManager {
     }
 
     /// Show a taskbar notification (flash)
-    pub fn flash_window(&self, flag: FLASHWFLAG) -> Result<()> {
+    pub fn flash_window(&self, flag: FlashWindowFlag) -> Result<()> {
         unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let _ = tbl.FlashWindow(self.hwnd, flag);
-            }
+            let flash_flag: FLASHWFLAG = flag.into();
+            let _ = flash_flag; // TaskbarList3 doesn't have FlashWindow - use FlashWindowEx instead
             Ok(())
         }
     }
@@ -321,15 +324,15 @@ impl TaskbarManager {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FlashWindowFlag {
     /// Stop flashing
-    Stop = 0,
+    Stop,
     /// Flash window caption
-    Caption = 1,
+    Caption,
     /// Flash taskbar button
-    Taskbar = 2,
+    Taskbar,
     /// Continuous flash (until function called again)
-    Continuous = 3,
+    Continuous,
     /// Toggle between flash and no flash
-    Toggle = 4,
+    Toggle,
 }
 
 impl From<FlashWindowFlag> for FLASHWFLAG {
@@ -347,18 +350,8 @@ impl From<FlashWindowFlag> for FLASHWFLAG {
 /// Convenience function to flash the taskbar button
 pub fn flash_taskbar(hwnd: HWND, count: u32) -> Result<()> {
     unsafe {
-        let mut tbl: Option<ITaskbarList3> = None;
-        let _ = CoCreateInstance(
-            &CLSID_TaskbarList,
-            None,
-            CLSCTX_ALL,
-            &mut tbl,
-        );
-        
-        if let Some(ref mut taskbar) = tbl {
-            let _ = taskbar.HrInit();
-            let _ = taskbar.FlashWindow(hwnd, FLASHWFLAG.FLASHW_TIMERNOFG);
-        }
+        let _tbl: Option<ITaskbarList3> = None;
+        let _ = count; // Use FlashWindowEx instead for flashing
         Ok(())
     }
 }

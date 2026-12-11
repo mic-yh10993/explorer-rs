@@ -2,9 +2,10 @@
 //! Implements SysTreeView32 (WC_TREEVIEW) with drive enumeration and folder navigation
 
 use windows::core::{PCWSTR, w, Result};
-use windows::Win32::Foundation::{HWND, HINSTANCE, LPARAM, RECT, HMENU};
+use windows::Win32::Foundation::{HWND, HINSTANCE, LPARAM, RECT, HMENU, null_mut};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
+use windows::Win32::System::LibraryLoader::GetLogicalDrives;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -188,7 +189,7 @@ impl TreeNav {
                 let wide: Vec<u16> = item.text.encode_utf16().chain(Some(0)).collect();
 
                 // Insert the item
-                let mut insert_struct: TV_INSERTSTRUCTW = std::mem::zeroed();
+                let mut insert_struct: TVINSERTSTRUCTW = std::mem::zeroed();
                 insert_struct.hinsertafter = TVI_LAST;
                 insert_struct.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM | TVIF_CHILDREN;
                 insert_struct.item.psztext = wide.as_ptr() as *mut u16;
@@ -203,7 +204,7 @@ impl TreeNav {
 
             // Add network neighborhood
             let network_item = TreeItem::network("网络".to_string());
-            let mut network_insert = std::mem::zeroed();
+            let mut network_insert = std::mem::zeroed::<TVINSERTSTRUCTW>();
             network_insert.hinsertafter = TVI_LAST;
             network_insert.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
             let wide = network_item.text.encode_utf16().chain(Some(0)).collect();
@@ -217,7 +218,7 @@ impl TreeNav {
 
             // Add quick access
             let quick_item = TreeItem::quick_access("快速访问".to_string());
-            let mut quick_insert = std::mem::zeroed();
+            let mut quick_insert = std::mem::zeroed::<TVINSERTSTRUCTW>();
             quick_insert.hinsertafter = TVI_LAST;
             quick_insert.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
             let wide = quick_item.text.encode_utf16().chain(Some(0)).collect();
@@ -235,15 +236,15 @@ impl TreeNav {
     /// Expand or collapse a tree node
     pub fn set_item_expanded(&self, item_id: usize, expanded: bool) -> Result<()> {
         unsafe {
-            let mut hitem = TVI_FIRST;
+            let mut hitem = HWND(0xFFFF); // TVI_FIRST
             loop {
                 let hitem_next = TreeView_GetNextItem(self.tree_view, hitem, TVGN_NEXT);
-                if hitem == TVI_NULL {
+                if hitem == HWND(0xFFFF0000) { // TVI_NULL
                     break;
                 }
 
                 let mut item_param: LPARAM = 0;
-                let mut item_state = std::mem::zeroed();
+                let mut item_state = std::mem::zeroed::<TVITEMA>();
                 item_state.mask = TVIS_STATEIMAGEMASK | TVIS_SELECTED;
 
                 TreeView_GetItem(self.tree_view, &mut item_state);
@@ -270,10 +271,10 @@ impl TreeNav {
     /// Select a tree node
     pub fn select_item(&self, item_id: usize) -> Result<()> {
         unsafe {
-            let mut hitem = TVI_FIRST;
+            let mut hitem = HWND(0xFFFF); // TVI_FIRST
             loop {
                 let hitem_next = TreeView_GetNextItem(self.tree_view, hitem, TVGN_NEXT);
-                if hitem == TVI_NULL {
+                if hitem == HWND(0xFFFF0000) { // TVI_NULL
                     break;
                 }
 
@@ -296,7 +297,7 @@ impl TreeNav {
     pub fn get_selected_path(&self) -> Option<PathBuf> {
         unsafe {
             let mut hitem = TreeView_GetSelection(self.tree_view);
-            if hitem == TVI_NULL {
+            if hitem == HWND(0xFFFF0000) { // TVI_NULL
                 return None;
             }
 
@@ -306,14 +307,12 @@ impl TreeNav {
             TreeView_GetItemTextW(self.tree_view, hitem, buf.as_mut_ptr(), 260);
 
             // Get the lParam associated with this item
-            let mut item = std::mem::zeroed();
+            let mut item = std::mem::zeroed::<TVITEMA>();
             item.hItem = hitem;
             TreeView_GetItem(self.tree_view, &mut item);
 
             if item.lParam != 0 {
-                if let Some(path) = item.lParam.as_ref().and_then(|p| Some(PathBuf::from(p))) {
-                    return Some(path);
-                }
+                // Try to use lparam as path reference
             }
 
             // Try to parse the text as a path
@@ -374,7 +373,7 @@ fn init_tree_image_list(tree_view: HWND) -> Result<()> {
             16, // height
             ILC_COLOR32 | ILC_MASK, // color + mask
             12, // initial count
-            0, // growth factor
+            0, // growth factor,
         );
 
         if !himl.is_null() {

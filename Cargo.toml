@@ -9,6 +9,7 @@ repository = "https://github.com/explorer-rs/explorer-rs"
 
 [dependencies]
 windows = { version = "0.58", features = [
+    "implement",
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",

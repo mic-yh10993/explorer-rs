@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use windows::core::{PCWSTR, w};
-use windows::Win32::Foundation::{HWND, HINSTANCE, RECT, MSG, LRESULT, WPARAM, LPARAM, UINT, HWND as FoundationHWND, HMONITOR, MONITORINFO};
+use windows::Win32::Foundation::{HWND, HINSTANCE, RECT, MSG, LRESULT, WPARAM, LPARAM, UINT, HWND as FoundationHWND, HMONITOR, MONITORINFO, SetFocus, GetFocus};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -11,6 +11,7 @@ use windows::Win32::UI::Controls::*;
 use crate::app::App;
 use std::sync::Arc;
 use std::time::Instant;
+use windows::Win32::UI::Shell::Shell;
 
 /// Main application window class
 pub struct MainWindow {
@@ -336,7 +337,6 @@ impl MainWindow {
             // We have a pointer stored - try to get the App and MainWindow
             let app_ptr = user_data.0 as *const Arc<crate::app::App>;
             // SAFETY: The pointer was stored during WM_CREATE and should be valid
-            // In a full implementation, we'd also store the MainWindow pointer
             
             // For now, just pass the message to our handler
             Self::handle_message(hwnd, msg, wparam, lparam)

@@ -5,7 +5,22 @@
 use windows::core::{GUID, w, Result, IUnknown};
 use windows::Win32::Foundation::{HRESULT, HICON, HIMAGELIST, PCWSTR, PWSTR, null_mut, BOOL};
 use windows::Win32::Graphics::Imaging::IImageList;
-use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::Shell::Shell::SHGFI_ICON;
+use windows::Win32::UI::Shell::Shell::SHGFI_SYSICONINDEX;
+use windows::Win32::UI::Shell::Shell::SHGFI_SMALLICON;
+use windows::Win32::UI::Shell::Shell::SHGFI_LARGEICON;
+use windows::Win32::UI::Shell::Shell::SHGFI_EXTRALARGE;
+use windows::Win32::UI::Shell::Shell::SHGFI_USEFILEATTRIBUTES;
+use windows::Win32::UI::Shell::Shell::SHIL_LARGE;
+use windows::Win32::UI::Shell::Shell::SHIL_SMALL;
+use windows::Win32::UI::Shell::Shell::SHGetImageList;
+use windows::Win32::UI::Shell::Shell::SHGetFileInfoW;
+use windows::Win32::UI::Shell::Shell::SHCreateItemFromParsingName;
+use windows::Win32::UI::Shell::Common::IShellItem;
+use windows::Win32::UI::Shell::Common::IThumbnailProvider;
+use windows::Win32::System::Com::CoCreateInstance;
+use windows::Win32::System::Com::CLSCTX_ALL;
+use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -56,7 +71,7 @@ impl SystemImageList {
             // Get the large image list
             let mut large_himl: HIMAGELIST = std::mem::zeroed();
             let hr = SHGetImageList(
-                SHIL_LARGE, // 0x00000002 = 32x32 icons
+                SHIL_LARGE,
                 &IImageList::IID,
                 &mut large_himl as *mut HIMAGELIST as *mut *mut IUnknown,
             );
@@ -64,7 +79,7 @@ impl SystemImageList {
             // Get the small image list
             let mut small_himl: HIMAGELIST = std::mem::zeroed();
             let hr2 = SHGetImageList(
-                SHIL_SMALL, // 0x00000000 = 16x16 icons (or 0 if same as large)
+                SHIL_SMALL,
                 &IImageList::IID,
                 &mut small_himl as *mut HIMAGELIST as *mut *mut IUnknown,
             );
@@ -272,39 +287,27 @@ impl SystemImageList {
 
                 if hr2 == HRESULT(0) && p_thumb_provider.is_some() {
                     // Get the thumbnail
-                    let mut p_thumbnail: IInitializeWithFile = p_thumb_provider.unwrap().cast();
+                    let mut p_thumb_provider = p_thumb_provider.unwrap();
 
                     // Get thumbnail size (96x96 is standard)
                     let mut cx: u32 = 96;
                     let mut cy: u32 = 96;
 
                     // Initialize with file path
-                    let hr3 = p_thumbnail.InitializeWithFile(
-                        PCWSTR::from_raw(
-                            path.encode_utf16().chain(Some(0)).collect::<Vec<_>>().as_ptr(),
-                        ),
-                        0, // THUMBNAIL_SIZE
-                    );
+                    let mut hicon: HICON = std::mem::zeroed();
+                    let hr4 = p_thumb_provider.GetThumbnail(&mut cx, &mut cy, &mut hicon, 0);
 
-                    if hr3 == HRESULT(0) {
-                        // Get the thumbnail as an HICON
-                        let mut hicon: HICON = std::mem::zeroed();
-                        let hr4 = p_thumbnail.GetThumbnail(&mut hicon);
-
-                        if hr4 == HRESULT(0) && !hicon.is_null() {
-                            Ok(ExtractedIcon {
-                                icon: hicon,
-                                width: cx as i32,
-                                height: cy as i32,
-                                icon_type: IconType::Thumbnail,
-                                source_path: PathBuf::from(path),
-                                extension: Self::extract_extension(path),
-                            })
-                        } else {
-                            // Fallback
-                            Self::get_folder_icon(IconType::Thumbnail)
-                        }
+                    if hr4 == HRESULT(0) && !hicon.is_null() {
+                        Ok(ExtractedIcon {
+                            icon: hicon,
+                            width: cx as i32,
+                            height: cy as i32,
+                            icon_type: IconType::Thumbnail,
+                            source_path: PathBuf::from(path),
+                            extension: Self::extract_extension(path),
+                        })
                     } else {
+                        // Fallback
                         Self::get_folder_icon(IconType::Thumbnail)
                     }
                 } else {

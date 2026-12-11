@@ -6,7 +6,7 @@ use anyhow::Result;
 use windows::core::{PCWSTR, HRESULT, GUID, null_mut};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::Shell::Shell::*;
 use std::sync::mpsc;
 use std::ptr;
 
