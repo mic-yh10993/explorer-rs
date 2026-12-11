@@ -6,6 +6,7 @@ use windows::Win32::Foundation::{HWND, HINSTANCE, LPARAM, RECT, HMENU, null_mut}
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
 use windows::Win32::System::LibraryLoader::GetLogicalDrives;
+use std::os::windows::ffi::OsStringExt;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -142,8 +143,8 @@ impl TreeNav {
                 PCWSTR::from_raw(w!("SysTreeView32").as_ptr()),
                 PCWSTR::null(),
                 WS_CHILD | WS_VISIBLE |
-                TVS_HASLINES | TVS_LINESATROOT |
-                TVS_HASBUTTONS | TVS_SHOWSELALWAYS | TVS_RUNWAY,
+                    WINDOW_STYLE(TVS_HASLINES.0 | TVS_LINESATROOT.0) |
+                    WINDOW_STYLE(TVS_HASBUTTONS.0 | TVS_SHOWSELALWAYS.0 | TVS_RUNWAY.0),
                 0, 0, 0, 0,
                 parent,
                 None,
@@ -190,14 +191,14 @@ impl TreeNav {
 
                 // Insert the item
                 let mut insert_struct: TVINSERTSTRUCTW = std::mem::zeroed();
-                insert_struct.hinsertafter = TVI_LAST;
-                insert_struct.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM | TVIF_CHILDREN;
-                insert_struct.item.psztext = wide.as_ptr() as *mut u16;
-                insert_struct.item.cchTextMax = item.text.len() as i32;
-                insert_struct.item.iimage = item.image_normal;
-                insert_struct.item.iselectedimage = item.image_selected;
-                insert_struct.item.lparam = item.id as LPARAM;
-                insert_struct.item.cchildren = if item.has_children { 1 } else { 0 };
+                insert_struct.Anonymous.hInsertAfter = TVI_LAST;
+                insert_struct.Anonymous.item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM | TVIF_CHILDREN;
+                insert_struct.Anonymous.item.pszText = wide.as_ptr() as *mut u16;
+                insert_struct.Anonymous.item.cchTextMax = item.text.len() as i32;
+                insert_struct.Anonymous.item.iImage = item.image_normal;
+                insert_struct.Anonymous.item.iSelectedImage = item.image_selected;
+                insert_struct.Anonymous.item.lParam = item.id as isize as LPARAM;
+                insert_struct.Anonymous.item.cChildren = if item.has_children { 1 } else { 0 };
 
                 let _ = TreeView_InsertItemW(tree_view, &insert_struct);
             }
@@ -205,28 +206,28 @@ impl TreeNav {
             // Add network neighborhood
             let network_item = TreeItem::network("网络".to_string());
             let mut network_insert = std::mem::zeroed::<TVINSERTSTRUCTW>();
-            network_insert.hinsertafter = TVI_LAST;
-            network_insert.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
+            network_insert.Anonymous.hInsertAfter = TVI_LAST;
+            network_insert.Anonymous.item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
             let wide = network_item.text.encode_utf16().chain(Some(0)).collect();
-            network_insert.item.psztext = wide.as_ptr() as *mut u16;
-            network_insert.item.cchTextMax = network_item.text.len() as i32;
-            network_insert.item.iimage = network_item.image_normal;
-            network_insert.item.iselectedimage = network_item.image_selected;
-            network_insert.item.lparam = network_item.id as LPARAM;
+            network_insert.Anonymous.item.pszText = wide.as_ptr() as *mut u16;
+            network_insert.Anonymous.item.cchTextMax = network_item.text.len() as i32;
+            network_insert.Anonymous.item.iImage = network_item.image_normal;
+            network_insert.Anonymous.item.iSelectedImage = network_item.image_selected;
+            network_insert.Anonymous.item.lParam = network_item.id as isize as LPARAM;
 
             let _ = TreeView_InsertItemW(tree_view, &mut network_insert);
 
             // Add quick access
             let quick_item = TreeItem::quick_access("快速访问".to_string());
             let mut quick_insert = std::mem::zeroed::<TVINSERTSTRUCTW>();
-            quick_insert.hinsertafter = TVI_LAST;
-            quick_insert.itemmask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
+            quick_insert.Anonymous.hInsertAfter = TVI_LAST;
+            quick_insert.Anonymous.item.mask = TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM;
             let wide = quick_item.text.encode_utf16().chain(Some(0)).collect();
-            quick_insert.item.psztext = wide.as_ptr() as *mut u16;
-            quick_insert.item.cchTextMax = quick_item.text.len() as i32;
-            quick_insert.item.iimage = quick_item.image_normal;
-            quick_insert.item.iselectedimage = quick_item.image_selected;
-            quick_insert.item.lparam = quick_item.id as LPARAM;
+            quick_insert.Anonymous.item.pszText = wide.as_ptr() as *mut u16;
+            quick_insert.Anonymous.item.cchTextMax = quick_item.text.len() as i32;
+            quick_insert.Anonymous.item.iImage = quick_item.image_normal;
+            quick_insert.Anonymous.item.iSelectedImage = quick_item.image_selected;
+            quick_insert.Anonymous.item.lParam = quick_item.id as isize as LPARAM;
 
             let _ = TreeView_InsertItemW(tree_view, &mut quick_insert);
         }
@@ -236,16 +237,15 @@ impl TreeNav {
     /// Expand or collapse a tree node
     pub fn set_item_expanded(&self, item_id: usize, expanded: bool) -> Result<()> {
         unsafe {
-            let mut hitem = HWND(0xFFFF); // TVI_FIRST
+            let mut hitem = HWND(std::ptr::null_mut()); // TVI_FIRST equivalent
             loop {
                 let hitem_next = TreeView_GetNextItem(self.tree_view, hitem, TVGN_NEXT);
-                if hitem == HWND(0xFFFF0000) { // TVI_NULL
+                if hitem == HWND(std::ptr::null_mut()) { // TVI_NULL equivalent
                     break;
                 }
 
-                let mut item_param: LPARAM = 0;
                 let mut item_state = std::mem::zeroed::<TVITEMA>();
-                item_state.mask = TVIS_STATEIMAGEMASK | TVIS_SELECTED;
+                item_state.mask = TREE_VIEW_ITEM_STATE_FLAGS(TVIS_STATEIMAGEMASK.0 | TVIS_SELECTED.0);
 
                 TreeView_GetItem(self.tree_view, &mut item_state);
 
@@ -253,7 +253,7 @@ impl TreeNav {
                 // Compare lparam to find the matching item
                 let item_lparam = item_state.lParam;
 
-                if item_lparam == item_id as LPARAM {
+                if item_lparam == item_id as isize as LPARAM {
                     if expanded {
                         TreeView_Expand(self.tree_view, hitem, TVE_EXPAND);
                     } else {
@@ -271,19 +271,18 @@ impl TreeNav {
     /// Select a tree node
     pub fn select_item(&self, item_id: usize) -> Result<()> {
         unsafe {
-            let mut hitem = HWND(0xFFFF); // TVI_FIRST
+            let mut hitem = HWND(std::ptr::null_mut()); // TVI_FIRST equivalent
             loop {
                 let hitem_next = TreeView_GetNextItem(self.tree_view, hitem, TVGN_NEXT);
-                if hitem == HWND(0xFFFF0000) { // TVI_NULL
+                if hitem == HWND(std::ptr::null_mut()) { // TVI_NULL equivalent
                     break;
                 }
 
-                let mut item_lparam: LPARAM = 0;
+                let mut item_lparam: LPARAM = LPARAM(0);
                 TreeView_GetItem(self.tree_view, &mut item_lparam);
 
-                if item_lparam == item_id as LPARAM {
+                if item_lparam == item_id as isize as LPARAM {
                     TreeView_SelectItem(self.tree_view, hitem);
-                    // Can't modify selected_id in &self
                     break;
                 }
 
@@ -297,30 +296,20 @@ impl TreeNav {
     pub fn get_selected_path(&self) -> Option<PathBuf> {
         unsafe {
             let mut hitem = TreeView_GetSelection(self.tree_view);
-            if hitem == HWND(0xFFFF0000) { // TVI_NULL
+            if hitem == HWND(std::ptr::null_mut()) { // TVI_NULL equivalent
                 return None;
             }
 
-            let mut item_lparam: LPARAM = 0;
             let mut buf: [u16; 260] = [0u16; 260];
 
             TreeView_GetItemTextW(self.tree_view, hitem, buf.as_mut_ptr(), 260);
 
-            // Get the lParam associated with this item
-            let mut item = std::mem::zeroed::<TVITEMA>();
-            item.hItem = hitem;
-            TreeView_GetItem(self.tree_view, &mut item);
-
-            if item.lParam != 0 {
-                // Try to use lparam as path reference
-            }
-
             // Try to parse the text as a path
-            let text = std::ffi::OsString::from_wide(&buf).to_string_lossy().into_owned();
+            let text = OsString::from_wide(&buf).to_string_lossy().into_owned();
             if !text.is_empty() {
                 // Could be a drive letter like "C:\\"
                 if text.ends_with('\\') {
-                    return Some(PathBuf::from(&text[..text.len()-1]));
+                    return Some(PathBuf::from(&text[..text.len() - 1]));
                 }
             }
 

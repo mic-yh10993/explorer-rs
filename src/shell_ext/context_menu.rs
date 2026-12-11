@@ -53,7 +53,7 @@ impl ContextMenuHandler {
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                command_first,
+                command_first as usize,
                 PCWSTR::from_raw(open_location.as_ptr()),
             );
 
@@ -61,7 +61,7 @@ impl ContextMenuHandler {
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                command_first + 1,
+                (command_first + 1) as usize,
                 PCWSTR::from_raw(copy_path.as_ptr()),
             );
 
@@ -69,7 +69,7 @@ impl ContextMenuHandler {
             let _ = windows::Win32::UI::WindowsAndMessaging::AppendMenuW(
                 hmenu,
                 MF_STRING as u32,
-                command_first + 2,
+                (command_first + 2) as usize,
                 PCWSTR::from_raw(properties.as_ptr()),
             );
 
