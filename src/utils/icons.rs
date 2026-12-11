@@ -13,7 +13,6 @@ use windows::Win32::UI::Shell::Common::IThumbnailProvider;
 use windows::Win32::System::Com::CoCreateInstance;
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Extracted icon information
