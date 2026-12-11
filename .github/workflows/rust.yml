@@ -60,37 +60,58 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          $process = Start-Process -FilePath 'target\debug\explorer-rs.exe' -PassThru
-          try {
-            Start-Sleep -Seconds 5
-            if ($process.HasExited) {
-              throw "ExplorerRS exited unexpectedly with code $($process.ExitCode)"
-            }
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
 
-            Add-Type -AssemblyName System.Windows.Forms
-            Add-Type -AssemblyName System.Drawing
+          function Save-Screenshot([string]$name) {
             $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
             $bitmap = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             try {
               $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $bitmap.Size)
-              $bitmap.Save((Join-Path $PWD 'artifacts\explorer-rs-desktop.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+              $bitmap.Save((Join-Path $PWD "artifacts\$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
             } finally {
               $graphics.Dispose()
               $bitmap.Dispose()
             }
+          }
+
+          # ExplorerRS window.
+          $app = Start-Process -FilePath 'target\debug\explorer-rs.exe' -PassThru
+          try {
+            Start-Sleep -Seconds 5
+            if ($app.HasExited) {
+              throw "ExplorerRS exited unexpectedly with code $($app.ExitCode)"
+            }
+            Save-Screenshot '01-explorer-rs-window'
           } finally {
-            if (-not $process.HasExited) {
-              Stop-Process -Id $process.Id -Force
+            if (-not $app.HasExited) {
+              Stop-Process -Id $app.Id -Force
             }
           }
+
+          # Windows desktop with the taskbar visible.
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+          Start-Sleep -Seconds 2
+          Save-Screenshot '02-desktop-taskbar'
+
+          # Start menu.
+          [System.Windows.Forms.SendKeys]::SendWait('^{ESC}')
+          Start-Sleep -Seconds 3
+          Save-Screenshot '03-start-menu'
+          [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+
+          # Windows File Explorer.
+          $fileExplorer = Start-Process -FilePath 'explorer.exe' -PassThru
+          Start-Sleep -Seconds 5
+          Save-Screenshot '04-file-explorer'
 
       - name: Upload GUI smoke test screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: explorer-rs-gui-smoke-test
-          path: artifacts/explorer-rs-desktop.png
+          path: artifacts/*.png
           if-no-files-found: error
 
   test:
