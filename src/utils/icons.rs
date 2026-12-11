@@ -3,20 +3,12 @@
 //! Uses SHGetFileInfo, System Image List, and IThumbnailProvider for comprehensive icon support
 
 use windows::core::{GUID, w, Result, IUnknown};
-use windows::Win32::Foundation::{HRESULT, HICON, HIMAGELIST, PCWSTR, PWSTR, null_mut, BOOL};
-use windows::Win32::Graphics::Imaging::IImageList;
-use windows::Win32::UI::Shell::Shell::SHGFI_ICON;
-use windows::Win32::UI::Shell::Shell::SHGFI_SYSICONINDEX;
-use windows::Win32::UI::Shell::Shell::SHGFI_SMALLICON;
-use windows::Win32::UI::Shell::Shell::SHGFI_LARGEICON;
-use windows::Win32::UI::Shell::Shell::SHGFI_EXTRALARGE;
-use windows::Win32::UI::Shell::Shell::SHGFI_USEFILEATTRIBUTES;
-use windows::Win32::UI::Shell::Shell::SHIL_LARGE;
-use windows::Win32::UI::Shell::Shell::SHIL_SMALL;
-use windows::Win32::UI::Shell::Shell::SHGetImageList;
-use windows::Win32::UI::Shell::Shell::SHGetFileInfoW;
-use windows::Win32::UI::Shell::Shell::SHCreateItemFromParsingName;
-use windows::Win32::UI::Shell::Common::IShellItem;
+use windows::Win32::Foundation::{HRESULT, HICON, HIMAGELIST, PCWSTR, PWSTR, BOOL};
+use std::ptr::null_mut;
+use windows::Win32::Graphics::Imaging::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::Shell::Common::*;
+use std::path::PathBuf;
 use windows::Win32::UI::Shell::Common::IThumbnailProvider;
 use windows::Win32::System::Com::CoCreateInstance;
 use windows::Win32::System::Com::CLSCTX_ALL;

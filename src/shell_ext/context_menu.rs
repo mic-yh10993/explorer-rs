@@ -2,7 +2,8 @@
 //! Implements IContextMenu and related interfaces for ExplorerRs shell integration
 
 use windows::core::{GUID, IUnknown, PCWSTR, Result};
-use windows::Win32::Foundation::{HWND, HRESULT, null_mut};
+use windows::Win32::Foundation::{HWND, HRESULT};
+use std::ptr::null_mut;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Shell::ShellCommon::IShellFolder;
 

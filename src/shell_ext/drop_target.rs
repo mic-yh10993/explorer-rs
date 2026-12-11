@@ -1,8 +1,9 @@
 //! Shell drop target for drag-and-drop file operations
 //! Implements IDropTarget interface for ExplorerRs drag-and-drop support
 
+use std::ptr::null_mut;
 use windows::core::{GUID, HRESULT, Result, IUnknown};
-use windows::Win32::Foundation::{POINT, HWND, null_mut};
+use windows::Win32::Foundation::{POINT, HWND};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::{RegisterDragDrop, RevokeDragDrop};

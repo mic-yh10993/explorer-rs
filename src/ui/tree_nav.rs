@@ -2,7 +2,8 @@
 //! Implements SysTreeView32 (WC_TREEVIEW) with drive enumeration and folder navigation
 
 use windows::core::{PCWSTR, w, Result};
-use windows::Win32::Foundation::{HWND, HINSTANCE, LPARAM, RECT, HMENU, null_mut};
+use windows::Win32::Foundation::{HWND, HINSTANCE, LPARAM, RECT, HMENU};
+use std::ptr::null_mut;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
 use windows::Win32::System::LibraryLoader::GetLogicalDrives;

@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use windows::core::{PCWSTR, w};
-use windows::Win32::Foundation::{HWND, HINSTANCE, RECT, MSG, LRESULT, WPARAM, LPARAM, UINT, HWND as FoundationHWND, HMONITOR, MONITORINFO, SetFocus, GetFocus};
+use windows::Win32::Foundation::{HWND, HINSTANCE, RECT, MSG, LRESULT, WPARAM, LPARAM, HWND as FoundationHWND, HMONITOR, MONITORINFO, SetFocus, GetFocus};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -11,7 +11,6 @@ use windows::Win32::UI::Controls::*;
 use crate::app::App;
 use std::sync::Arc;
 use std::time::Instant;
-use windows::Win32::UI::Shell::Shell;
 
 /// Main application window class
 pub struct MainWindow {

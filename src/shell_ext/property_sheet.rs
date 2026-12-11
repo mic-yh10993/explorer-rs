@@ -2,7 +2,8 @@
 //! Implements IPropertySheetProvider and related interfaces for context sheet integration
 
 use windows::core::{GUID, IUnknown, Result};
-use windows::Win32::Foundation::{HWND, HRESULT, null_mut};
+use windows::Win32::Foundation::{HWND, HRESULT};
+use std::ptr::null_mut;
 use windows::Win32::System::Com::*;
 use std::ffi::OsString;
 
