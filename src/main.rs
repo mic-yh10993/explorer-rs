@@ -45,7 +45,8 @@ fn run() -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
-            TranslateMessage(&message).ok()?;
+            // FALSE is normal for messages that do not translate keyboard input.
+            let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
     }
