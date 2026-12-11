@@ -176,7 +176,7 @@ impl App {
                 maximized: settings.window_maximized,
             },
             theme: settings.theme,
-            current_folder: dirs::document_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+            current_folder: std::env::current_dir().unwrap_or_default(),
             view_mode: settings.view_mode,
             sort_by: settings.sort_by,
             sort_ascending: settings.sort_ascending,
