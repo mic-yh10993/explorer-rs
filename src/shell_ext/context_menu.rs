@@ -98,7 +98,7 @@ impl ContextMenuHandler {
 
             let chars_written = text.len();
             if cch_max > chars_written as u32 && !u_reserved.is_null() {
-                let dst = std::slice::from_raw_mut(u_reserved, cch_max as usize);
+                let dst = std::slice::from_raw_parts_mut(u_reserved, cch_max as usize);
                 dst[..chars_written].copy_from_slice(text.as_wide());
             }
 
