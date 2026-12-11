@@ -51,6 +51,48 @@ jobs:
           name: cargo-check-output
           path: cargo_check_output.txt
 
+      - name: Build Windows executable for GUI smoke test
+        run: cargo build --bin explorer-rs
+        timeout-minutes: 30
+
+      - name: Launch app and capture desktop screenshot
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $process = Start-Process -FilePath 'target\debug\explorer-rs.exe' -PassThru
+          try {
+            Start-Sleep -Seconds 5
+            if ($process.HasExited) {
+              throw "ExplorerRS exited unexpectedly with code $($process.ExitCode)"
+            }
+
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bitmap = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $bitmap.Size)
+              $bitmap.Save((Join-Path $PWD 'artifacts\explorer-rs-desktop.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+              $graphics.Dispose()
+              $bitmap.Dispose()
+            }
+          } finally {
+            if (-not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force
+            }
+          }
+
+      - name: Upload GUI smoke test screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: explorer-rs-gui-smoke-test
+          path: artifacts/explorer-rs-desktop.png
+          if-no-files-found: error
+
   test:
     name: Run Tests
     runs-on: windows-latest
