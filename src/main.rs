@@ -14,7 +14,17 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const CLASS_NAME: windows::core::PCWSTR = w!("ExplorerRsWindowClass");
 const WINDOW_TITLE: windows::core::PCWSTR = w!("ExplorerRs");
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(error) = run() {
+        let diagnostic = format!(
+            "ExplorerRS startup failed.\nDisplay: {error}\nDebug: {error:?}\n"
+        );
+        let _ = std::fs::write("explorer-rs-startup-error.log", diagnostic);
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     unsafe {
         let instance: HINSTANCE = GetModuleHandleW(None)?.into();
         register_window_class(instance)?;

@@ -101,6 +101,9 @@ jobs:
             Stop-Process -Id $app.Id -Force
           } else {
             Write-Warning "ExplorerRS exited before a GUI screenshot could be captured (exit code $($app.ExitCode))."
+            if (Test-Path 'explorer-rs-startup-error.log') {
+              Copy-Item 'explorer-rs-startup-error.log' 'artifacts\explorer-rs-startup-error.log'
+            }
           }
 
       - name: Upload GUI smoke test screenshot
@@ -108,7 +111,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: explorer-rs-gui-smoke-test
-          path: artifacts/*.png
+          path: artifacts/*
           if-no-files-found: warn
 
   test:
