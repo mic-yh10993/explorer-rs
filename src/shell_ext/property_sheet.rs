@@ -1,57 +1,95 @@
-//! Property sheet handler for file/folder properties
-//! Implements IShellExtInit and IPropertySheetExt interfaces
+//! Shell property sheet extension for ExplorerRs
+//! Implements IPropertySheetProvider and related interfaces for context sheet integration
 
-use windows::core::{GUID, HRESULT, PCWSTR, IUnknown};
-use windows::Win32::Foundation::{HWND, null_mut, BOOL};
+use windows::core::{GUID, IUnknown, Result};
+use windows::Win32::Foundation::{HWND, HRESULT, null_mut};
 use windows::Win32::System::Com::*;
-use windows::Win32::UI::Shell::*;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::ffi::OsString;
 
-// Property sheet extension GUIDs
-const CLSID_PropertySheetExt: GUID = GUID::from_u128(0x0002150000000000C000000000000046);
-const IID_IShellExtInit: GUID = GUID::from_u128(0xA4C4C6D2000000000000000000000000);
-const IID_IPropertySheetExt: GUID = GUID::from_u128(0x0002151000000000C000000000000046);
-
-/// Implementation of IShellExtInit for context menu and property sheet initialization
-pub struct PropertySheetHandler {
-    ref_count: AtomicU32,
-    /// Initialized file paths
-    initialized_paths: Vec<PathBuf>,
+/// Property sheet page descriptor
+#[derive(Debug, Clone)]
+pub struct PropertySheetPage {
+    /// Page title/description
+    pub title: String,
+    /// Window procedure for the page
+    pub proc: Option<unsafe fn(HWND, u32, usize, *mut ()) -> LRESULT>,
+    /// User data passed to the procedure
+    pub user_data: usize,
+    /// ID of the dialog template resource
+    pub dialog_template_id: u32,
+    /// Help context ID
+    pub help_context: u32,
 }
 
-impl PropertySheetHandler {
-    pub fn new() -> Self {
+impl PropertySheetPage {
+    /// Create a new property sheet page
+    pub fn new(title: &str) -> Self {
         Self {
-            ref_count: AtomicU32::new(1),
-            initialized_paths: Vec::new(),
+            title: title.to_string(),
+            proc: None,
+            user_data: 0,
+            dialog_template_id: 0,
+            help_context: 0,
         }
     }
 
-    /// Get the initialized file paths
-    pub fn paths(&self) -> &[PathBuf] {
-        &self.initialized_paths
+    /// Set the dialog procedure
+    pub fn with_proc(mut self, proc: unsafe fn(HWND, u32, usize, *mut ()) -> LRESULT) -> Self {
+        self.proc = Some(proc);
+        self
+    }
+
+    /// Set user data
+    pub fn with_user_data(mut self, data: usize) -> Self {
+        self.user_data = data;
+        self
+    }
+
+    /// Set dialog template ID
+    pub fn with_dialog_id(mut self, id: u32) -> Self {
+        self.dialog_template_id = id;
+        self
+    }
+
+    /// Set help context
+    pub fn with_help(mut self, context: u32) -> Self {
+        self.help_context = context;
+        self
     }
 }
 
-// IUnknown implementation for PropertySheetHandler (manual, not trait impl)
-impl PropertySheetHandler {
-    /// QueryInterface implementation
-    pub fn query_interface(&self, riid: *const GUID, ppv: *mut *mut ()) -> HRESULT {
-        unsafe {
-            let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
-            let is_ishextinit = *riid == IID_IShellExtInit;
-            let is_ipropsext = *riid == windows::core::GUID::from_u128(0x0002151000000000C000000000000046);
+/// IPropertySheetProvider implementation stub
+pub struct PropertySheetProvider {
+    ref_count: std::sync::atomic::AtomicU32,
+    /// Pages to display in the sheet
+    pages: Vec<PropertySheetPage>,
+}
 
-            if is_iunknown {
-                ppv.write(self as *const _ as *mut ());
-                self.add_ref();
-                HRESULT(0)
-            } else if is_ishextinit {
-                ppv.write(self as *const _ as *mut ());
-                self.add_ref();
-                HRESULT(0)
-            } else if is_ipropsext {
+impl PropertySheetProvider {
+    /// Create a new property sheet provider
+    pub fn new(pages: Vec<PropertySheetPage>) -> Result<Self> {
+        Ok(Self {
+            ref_count: std::sync::atomic::AtomicU32::new(1),
+            pages,
+        })
+    }
+
+    /// QueryInterface for IUnknown and IPropertySheetProvider
+    pub unsafe fn query_interface(
+        &self,
+        riid: *const GUID,
+        ppv: *mut *mut (),
+    ) -> HRESULT {
+        unsafe {
+            // Check for IUnknown and IPropertySheetProvider
+            let iid = *riid;
+
+            // IUnknown UUID: 00000000-0000-0000-C000-000000000046
+            let iid_iunknown = GUID::from_u128(0x0000000000000000C000000000000046);
+            // IPropertySheetProvider UUID: 000214F5-0000-0000-C000-000000000046
+            let iid_propsht_provider = GUID::from_u128(0x000214F500000000C000000000000046);
+
+            if iid == iid_iunknown || iid == iid_propsht_provider {
                 ppv.write(self as *const _ as *mut ());
                 self.add_ref();
                 HRESULT(0)
@@ -63,97 +101,29 @@ impl PropertySheetHandler {
     }
 
     /// AddRef implementation
-    pub fn add_ref(&self) -> u32 {
-        self.ref_count.fetch_add(1, Ordering::Relaxed)
+    pub unsafe fn add_ref(&self) -> u32 {
+        self.ref_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Release implementation
-    pub fn release(&self) -> u32 {
-        let count = self.ref_count.fetch_sub(1, Ordering::Relaxed) - 1;
+    pub unsafe fn release(&self) -> u32 {
+        let count = self.ref_count.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) - 1;
         if count == 0 {
             std::mem::drop(self);
         }
         count
     }
-
-    fn Initialize(&self, pidl_folder: *mut (), l_reserved: u32, p_data_object: *mut ()) -> HRESULT {
-        unsafe {
-            // Extract file paths from the data object
-            let mut paths: Vec<PathBuf> = Vec::new();
-
-            // Try to get file information from the data object
-            let mut fmtetc: FORMATETC = std::mem::zeroed();
-            fmtetc.cfFormat = CF_HDROP;
-            fmtetc.ptd = null_mut();
-            fmtetc.dwAspect = DVASPECT_CONTENT;
-            fmtetc.lindex = -1;
-            fmtetc.tymed = TYMED_HGLOBAL;
-
-            let _pmedium: Option<STGMEDIUM> = None;
-
-            // We would call GetData on IDataObject here
-            // For now, just return success
-            let _paths = paths;
-            let _ = pidl_folder;
-            let _ = l_reserved;
-            let _ = p_data_object;
-
-            HRESULT(0)
-        }
-    }
 }
 
-/// Implementation of IPropertySheetExt for custom property pages
-pub struct PropertySheetExt {
-    inner: PropertySheetHandler,
-}
+/// Invoke a property sheet for a given window
+pub unsafe fn invoke_property_sheet(
+    owner: HWND,
+    pages: &[PropertySheetPage],
+) -> Result<i32> {
+    // Create an IPropertySheetProvider instance
+    let provider = PropertySheetProvider::new(pages.to_vec())?;
 
-impl PropertySheetExt {
-    pub fn new() -> Self {
-        Self {
-            inner: PropertySheetHandler::new(),
-        }
-    }
-}
-
-// IUnknown implementation for PropertySheetExt
-impl PropertySheetExt {
-    pub fn query_interface(&self, riid: *const GUID, ppv: *mut *mut ()) -> HRESULT {
-        self.inner.query_interface(riid, ppv)
-    }
-
-    pub fn add_ref(&self) -> u32 {
-        self.inner.add_ref()
-    }
-
-    pub fn release(&self) -> u32 {
-        self.inner.release()
-    }
-}
-
-// IPropertySheetExt implementation
-impl PropertySheetExt {
-    pub fn AddPages(&self, lpfn_add_pages: *mut (), l_param: isize) -> HRESULT {
-        unsafe {
-            // Add custom property pages here
-            let _ = lpfn_add_pages;
-            let _ = l_param;
-            HRESULT(0x00020000) // S_OK
-        }
-    }
-
-    pub fn ReplacePage(&self, u_page_id: u32, lpfn_replace: *mut (), l_param: isize) -> HRESULT {
-        unsafe {
-            // Replace a default property page with our custom one
-            let _ = u_page_id;
-            let _ = lpfn_replace;
-            let _ = l_param;
-            HRESULT(0x00020000) // S_OK
-        }
-    }
-}
-
-/// Factory function to create a property sheet handler
-pub fn create_property_sheet_handler() -> Result<PropertySheetExt> {
-    Ok(PropertySheetExt::new())
+    // This is a stub - actual implementation would call OleCreatePropertySheetPage or
+    // use the IPropertySheetProvider::CreatePropertySheetPage and IPropertySheetProvider::QueryPages
+    Ok(0)
 }

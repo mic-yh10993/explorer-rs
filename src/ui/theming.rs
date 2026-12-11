@@ -58,10 +58,7 @@ impl DwmHelper {
     pub fn new() -> Self {
         unsafe {
             // Check if DWM composition is available
-            let mut enabled: BOOL = BOOL(0);
-            let hr = DwmIsCompositionEnabled(&mut enabled);
-
-            let composition_enabled = hr == HRESULT(0) && enabled.as_bool();
+            let composition_enabled = DwmIsCompositionEnabled();
 
             Self {
                 composition_enabled,
@@ -80,7 +77,7 @@ impl DwmHelper {
 
         // Read AppsUseLightTheme
         if let Ok((key, _)) = hkcu.open_sub_key("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize") {
-            if let Ok(use_light) = key.get_value::<u32, _>("AppsUseLightTheme") {
+            if let Ok(use_light) = key.get_value::<u32>("AppsUseLightTheme") {
                 if use_light == 0 {
                     return Theme::Dark;
                 }
@@ -98,7 +95,7 @@ impl DwmHelper {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
 
         if let Ok((key, _)) = hkcu.open_sub_key("Software\\Microsoft\\Windows\\DWM") {
-            if let Ok(accent_val) = key.get_value::<u32, _>("AccentColor") {
+            if let Ok(accent_val) = key.get_value::<u32>("AccentColor") {
                 // Extract RGB from the color value
                 // Windows accent color is stored as 0x00BBGGRR (blue, green, red)
                 let b = (accent_val & 0x000000FF) as u8;
@@ -111,7 +108,7 @@ impl DwmHelper {
                     b,
                     is_custom: true,
                 })
-            } else if let Ok(_) = key.get_value::<u32, _>("AccentColorDefault") {
+            } else if let Ok(_) = key.get_value::<u32>("AccentColorDefault") {
                 // Use default blue
                 Some(AccentColor {
                     r: 0,
@@ -206,7 +203,7 @@ impl DwmHelper {
             // Actually the correct attribute for per-window accent color is 37
             // and accent state is 19
 
-            let color = self.accent_color.un_or_else(|| Some(AccentColor {
+            let color = self.accent_color.unwrap_or_else(|| Some(AccentColor {
                 r: 0,
                 g: 120,
                 b: 215,

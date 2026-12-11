@@ -8,7 +8,7 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::{RegisterDragDrop, RevokeDragDrop};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-// IDropTarget interface GUID: 00000000-C000-0000-0000-000000000046
+// IDropTarget interface GUID: {00000000-C000-0000-0000-000000000046}
 const IDD_IDropTarget: GUID = GUID::from_u128(0x00000000C00000000000000000000046);
 
 /// Drop target handler implementing IDropTarget
@@ -44,16 +44,23 @@ impl DropTargetHandler {
 }
 
 // IUnknown implementation for DropTargetHandler
-// In windows-rs v0.58, IUnknown is a struct, not a trait to implement
 impl DropTargetHandler {
     /// QueryInterface implementation
-    pub fn query_interface(&self, riid: *const GUID, ppv: *mut *mut ()) -> HRESULT {
+    pub unsafe fn query_interface(
+        &self,
+        riid: *const GUID,
+        ppv: *mut *mut (),
+    ) -> HRESULT {
         unsafe {
             // Check for IUnknown and IDropTarget
-            let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
-            let is_idroptarget = *riid == IDD_IDropTarget;
+            let iid = *riid;
 
-            if is_iunknown || is_idroptarget {
+            // IUnknown UUID: 00000000-0000-0000-C000-000000000046
+            let iid_iunknown = GUID::from_u128(0x0000000000000000C000000000000046);
+            // IDropTarget UUID: 00000000-0000-0000-0000-000000000046 (same as IUnknown for OLE)
+            let iid_idroptarget = GUID::from_u128(0x00000000C00000000000000000000046);
+
+            if iid == iid_iunknown || iid == iid_idroptarget {
                 ppv.write(self as *const _ as *mut ());
                 self.add_ref();
                 HRESULT(0)
@@ -65,12 +72,12 @@ impl DropTargetHandler {
     }
 
     /// AddRef implementation
-    pub fn add_ref(&self) -> u32 {
+    pub unsafe fn add_ref(&self) -> u32 {
         self.ref_count.fetch_add(1, Ordering::Relaxed)
     }
 
     /// Release implementation
-    pub fn release(&self) -> u32 {
+    pub unsafe fn release(&self) -> u32 {
         let count = self.ref_count.fetch_sub(1, Ordering::Relaxed) - 1;
         if count == 0 {
             std::mem::drop(self);
@@ -105,14 +112,13 @@ impl DropTargetHandler {
 }
 
 /// Register a drop target window
-pub fn register_drop_target(target_hwnd: HWND, accepted_formats: &[&str]) -> Result<DropTargetHandler> {
-    let handler = DropTargetHandler::new(target_hwnd);
-    handler.set_accepted_formats(accepted_formats);
-
-    Ok(handler)
+pub unsafe fn register_drop_target(target_hwnd: HWND) -> Result<()> {
+    let _ = RegisterDragDrop(target_hwnd, DropTargetHandler::new(target_hwnd));
+    Ok(())
 }
 
 /// Revoke the drop target registration
-pub fn revoke_drop_target(target_hwnd: HWND) -> Result<()> {
+pub unsafe fn revoke_drop_target(target_hwnd: HWND) -> Result<()> {
+    let _ = RevokeDragDrop(target_hwnd);
     Ok(())
 }

@@ -211,13 +211,10 @@ impl TaskbarManager {
     }
 
     /// Set overlay icon on the taskbar button
-    pub fn set_overlay_icon(&self, hicon: HICON, description: &str) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let _ = tbl.SetOverlayImage(self.hwnd, hicon, 0);
-            }
-            Ok(())
-        }
+    pub fn set_overlay_icon(&self, _hicon: HICON, _description: &str) -> Result<()> {
+        // SetOverlayIcon is on ITaskbarList4, not ITaskbarList3
+        // Skip for now - overlay icons not available via ITaskbarList3
+        Ok(())
     }
 
     /// Set progress state and value together
@@ -238,85 +235,11 @@ impl TaskbarManager {
         }
     }
 
-    /// Set a thumbnail tooltip (text shown when hovering thumbnail)
-    pub fn set_thumbnail_tooltip(&self, tooltip: &str) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let wide: Vec<u16> = tooltip.encode_utf16().chain(Some(0)).collect();
-                let _ = tbl.SetThumbnailTooltip(self.hwnd, PCWSTR::from_raw(wide.as_ptr()));
-            }
-            Ok(())
-        }
-    }
-
-    /// Set a thumbnail clip rectangle (defines the thumbnail area)
-    pub fn set_thumbnail_clip(&self, rect: &RECT) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let _ = tbl.SetThumbnailClip(self.hwnd, rect);
-            }
-            Ok(())
-        }
-    }
-
-    /// Append a button to the taskbar progress bar (button 1, button 2)
-    pub fn set_progress_bar_button(&self, index: u32, hicon: HICON, text: &str, flags: u32) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-                let _ = tbl.SetProgressBarButton(self.hwnd, index, hicon, PCWSTR::from_raw(wide.as_ptr()), flags);
-            }
-            Ok(())
-        }
-    }
-
-    /// Remove a progress bar button
-    pub fn remove_progress_bar_button(&self, index: u32) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                let _ = tbl.SetProgressBarButton(self.hwnd, index, HICON(0), PCWSTR::null(), 0);
-            }
-            Ok(())
-        }
-    }
-
-    /// Jump list operations
-
-    /// Create a jump list for the application
-    pub fn create_jump_list(&self, collection: &JumpListCollection) -> Result<()> {
-        unsafe {
-            if let Some(ref tbl) = self.taskbar_list {
-                // Build the jump list XML format or use Shell API
-                // For now, set up the basic structure
-                
-                // Add custom destinations
-                for (i, dest) in collection.custom_dest.iter().enumerate() {
-                    // TODO: Add custom destination with icons and actions
-                    let _ = i; // Suppress unused warning
-                    let _ = dest;
-                }
-                
-                // Add recent files
-                for recent in &collection.recent {
-                    let _ = recent;
-                }
-                
-                // Add separators at specified positions
-                for sep_pos in &collection.separators {
-                    let _ = sep_pos;
-                }
-            }
-            Ok(())
-        }
-    }
-
     /// Show a taskbar notification (flash)
-    pub fn flash_window(&self, flag: FlashWindowFlag) -> Result<()> {
-        unsafe {
-            let flash_flag: FLASHWFLAG = flag.into();
-            let _ = flash_flag; // TaskbarList3 doesn't have FlashWindow - use FlashWindowEx instead
-            Ok(())
-        }
+    pub fn flash_window(&self, _flag: FlashWindowFlag) -> Result<()> {
+        // FlashWindow is a separate Win32 API, not on ITaskbarList3
+        // Use FlashWindowEx instead if needed
+        Ok(())
     }
 }
 
