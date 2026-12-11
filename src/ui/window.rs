@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::Win32::UI::Controls::*;
 use crate::app::App;
+use std::ptr::null_mut;
 use std::sync::Arc;
 use std::time::Instant;
 
