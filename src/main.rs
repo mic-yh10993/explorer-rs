@@ -9,6 +9,8 @@ mod ui;
 mod shell_ext;
 mod utils;
 
+pub use ui::d2d;
+
 use anyhow::Result;
 use std::sync::Arc;
 
