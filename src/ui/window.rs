@@ -280,7 +280,7 @@ impl MainWindow {
                         let _ = unsafe {
                             DragQueryFileW(p_drop, i, buf.as_mut_ptr(), 260)
                         };
-                        if let Ok(s) = std::str::from_utf16(&buf) {
+                        if let Ok(s) = String::from_utf16_lossy(&buf) {
                             files.push(s.trim_end_matches('\0').to_string());
                         }
                     }
