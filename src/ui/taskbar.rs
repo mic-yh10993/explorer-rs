@@ -1,8 +1,8 @@
 //! Taskbar integration - thumbnails, progress, jump lists
 //! Implements ITaskbarList3, ITaskbarList4 for Windows 10+ taskbar features
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR};
-use windows::Win32::Foundation::*;
+use windows::core::{Interface, GUID, HRESULT, PCWSTR, Result};
+use windows::Win32::Foundation::{HWND, HICON};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 
@@ -335,11 +335,11 @@ pub enum FlashWindowFlag {
 impl From<FlashWindowFlag> for FLASHWFLAG {
     fn from(flag: FlashWindowFlag) -> Self {
         match flag {
-            FlashWindowFlag::Stop => FLASHWFLAG.FLASHW_STOP,
-            FlashWindowFlag::Caption => FLASHWFLAG.FLASHW_CAPTION,
-            FlashWindowFlag::Taskbar => FLASHWFLAG.FLASHW_TASKBAR,
-            FlashWindowFlag::Continuous => FLASHWFLAG.FLASHW_TIMERNOFG,
-            FlashWindowFlag::Toggle => FLASHWFLAG.FLASHW_TRAY,
+            FlashWindowFlag::Stop => FLASHWFLAG::FLASHW_STOP,
+            FlashWindowFlag::Caption => FLASHWFLAG::FLASHW_CAPTION,
+            FlashWindowFlag::Taskbar => FLASHWFLAG::FLASHW_TASKBAR,
+            FlashWindowFlag::Continuous => FLASHWFLAG::FLASHW_TIMERNOFG,
+            FlashWindowFlag::Toggle => FLASHWFLAG::FLASHW_TRAY,
         }
     }
 }

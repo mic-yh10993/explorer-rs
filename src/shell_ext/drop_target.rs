@@ -1,9 +1,11 @@
 //! Shell drop target for drag-and-drop file operations
 //! Implements IDropTarget interface for ExplorerRs drag-and-drop support
 
-use windows::core::{GUID, HRESULT};
-use windows::Win32::Foundation::{POINT, HWND};
+use windows::core::{GUID, HRESULT, Result, IUnknown};
+use windows::Win32::Foundation::{POINT, HWND, null_mut};
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::{RegisterDragDrop, RevokeDragDrop};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// IDropTarget interface GUID: 00000000-C000-0000-0000-000000000046
@@ -42,14 +44,14 @@ impl DropTargetHandler {
 }
 
 impl IUnknown for DropTargetHandler {
-    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut v0::Unknown) -> HRESULT {
+    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut IUnknown) -> HRESULT {
         unsafe {
             // Check for IUnknown and IDropTarget
             let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
             let is_idroptarget = *riid == IDD_IDropTarget;
 
             if is_iunknown || is_idroptarget {
-                ppv.write(self as *const _ as *mut v0::Unknown);
+                ppv.write(self as *const _ as *mut IUnknown);
                 self.add_ref();
                 HRESULT(0)
             } else {
@@ -102,14 +104,14 @@ impl IDropTarget for DropTargetHandler {
             // Continue to accept the drop if already accepted in drag_enter
             // Update the cursor effect based on key state
             let mut effect: u32 = DROPEFFECT_NONE;
-            
+
             // Check if Ctrl is pressed (copy) or Shift is moved (move)
             if grf_key_state & MK_CONTROL != 0 {
                 effect = DROPEFFECT_COPY;
             } else if grf_key_state & MK_SHIFT != 0 {
                 effect = DROPEFFECT_MOVE;
             }
-            
+
             *pdw_effect = effect;
             HRESULT(0)
         }
@@ -133,20 +135,20 @@ impl IDropTarget for DropTargetHandler {
             fmtetc.tymed = TYMED_HGLOBAL;
 
             let mut pmedium: Option<TYMED> = None;
-            
+
             // Get the data from the data object
             let hr = (*p_data).GetData(&fmtetc, &mut pmedium);
-            
+
             if hr == HRESULT(0) && pmedium.is_some() {
                 // We have drop data - extract file paths
                 let global_handle = unsafe { pmedium.unwrap().GetHandle() };
                 let global_ptr = GlobalLock(global_handle);
-                
+
                 if !global_ptr.is_null() {
                     // Lock succeeded - lock is a *const c_char
                     let drag_drop = *(global_ptr as *const DRAGFILEA);
                     let file_count = drag_drop.dwFileCount as usize;
-                    
+
                     let file_paths: Vec<String> = (0..file_count)
                         .map(|i| {
                             let mut buf: [u8; 260] = [0; 260];
@@ -164,14 +166,14 @@ impl IDropTarget for DropTargetHandler {
                         })
                         .filter_map(|x| x)
                         .collect();
-                    
+
                     GlobalUnlock(global_handle);
-                    
+
                     // TODO: Process the dropped files
                     // For now, just accept the drop
                 }
             }
-            
+
             HRESULT(0)
         }
     }
@@ -182,7 +184,7 @@ impl IDropTarget for DropTargetHandler {
 pub fn register_drop_target(target_hwnd: HWND, accepted_formats: &[&str]) -> Result<DropTargetHandler> {
     let handler = DropTargetHandler::new(target_hwnd);
     handler.set_accepted_formats(accepted_formats);
-    
+
     // Register the window as a drop target
     unsafe {
         let hr = RegisterDragDrop(target_hwnd, handler);

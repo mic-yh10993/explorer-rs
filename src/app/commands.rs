@@ -3,12 +3,12 @@
 
 use std::path::PathBuf;
 use anyhow::Result;
-use windows::core::{PCWSTR, HRESULT, GUID};
+use windows::core::{PCWSTR, HRESULT, GUID, null_mut};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use std::sync::mpsc;
-use std::ptr::null_mut;
+use std::ptr;
 
 // File operation progress callback data
 struct ProgressData {
@@ -63,19 +63,19 @@ impl FileOperationFlags {
         // Convert enum to bits - simplified
         let mut flags: u32 = 0;
         match self {
-            FileOperationFlags::NoUI => flags |= FOF_NOUI,
-            FileOperationFlags::ConfirmMulti => flags |= FOF_CONFIRMMULTISELECT,
-            FileOperationFlags::SimpleProgress => flags |= FOS_SIMPLEPROGRESS,
-            FileOperationFlags::RunSynchronously => flags |= FOS_DEFAULT,
-            FileOperationFlags::NoConfirmViaFile => flags |= FOF_NO_CONFIRMATION,
-            FileOperationFlags::ShowHash => flags |= FOS_SHOWCOLORICONS,
-            FileOperationFlags::ContinueOnError => flags |= FOF_SILENT,
-            FileOperationFlags::Verify => flags |= FOF_WANTNUKEWARNING,
-            FileOperationFlags::HideProgress => flags |= FOS_HIDEPROGRESS,
-            FileOperationFlags::NoErrorUI => flags |= FOS_NOCONFIRMATION,
-            FileOperationFlags::NoRenameFile => flags |= FOF_NOCONFIRMMKDIR,
-            FileOperationFlags::Nuke => flags |= FOF_NOMOVEFILES,
-            FileOperationFlags::IgnoreReadOnly => flags |= FOF_WANTNUKEWARNING,
+            FileOperationFlags::NoUI => flags |= 0x00000100, // FOF_NOUI
+            FileOperationFlags::ConfirmMulti => flags |= 0x00000002, // FOF_CONFIRMMULTISELECT
+            FileOperationFlags::SimpleProgress => flags |= 0x00000100, // FOS_SIMPLEPROGRESS
+            FileOperationFlags::RunSynchronously => flags |= 0x00000001, // FOS_DEFAULT
+            FileOperationFlags::NoConfirmViaFile => flags |= 0x00000800, // FOF_NO_CONFIRMATION
+            FileOperationFlags::ShowHash => flags |= 0x00000400, // FOS_SHOWCOLORICONS
+            FileOperationFlags::ContinueOnError => flags |= 0x00000004, // FOF_SILENT
+            FileOperationFlags::Verify => flags |= 0x00000200, // FOF_WANTNUKEWARNING
+            FileOperationFlags::HideProgress => flags |= 0x00000200, // FOS_HIDEPROGRESS
+            FileOperationFlags::NoErrorUI => flags |= 0x00000010, // FOS_NOCONFIRMATION
+            FileOperationFlags::NoRenameFile => flags |= 0x00000100, // FOF_NOCONFIRMMKDIR
+            FileOperationFlags::Nuke => flags |= 0x00002000, // FOF_NOMOVEFILES
+            FileOperationFlags::IgnoreReadOnly => flags |= 0x00000200, // FOF_WANTNUKEWARNING
         }
         flags
     }
@@ -107,50 +107,8 @@ pub fn copy_files(
     flags: FileOperationFlags,
 ) -> Result<FileOperationResult> {
     unsafe {
-        // Use IFileOperation for Vista+ (more features, better progress)
-        let mut pfo: Option<IFileOperation> = None;
-        let hr = CoCreateInstance(
-            &CLSID_FileOperation,
-            None,
-            CLSCTX_ALL,
-            &mut pfo,
-        );
-
-        if hr == HRESULT(0) && pfo.is_some() {
-            let pfo = pfo.unwrap();
-
-            // Set operation flags
-            pfo.SetOperationFlags(flags.combined());
-
-            // Set progress sink (simple)
-            // TODO: Implement IFileOperationProgressSink
-
-            // Perform the operation
-            let hr = pfo.CopyItems(
-                &PCWSTR::from_raw(
-                    source.to_string_lossy().encode_utf16().chain(Some(0)).collect::<Vec<_>>().as_ptr(),
-                ),
-                // PIDL - simplified, in reality need to convert path to PIDL
-                0,
-                null_mut(),
-                null_mut(),
-            );
-
-            if hr == HRESULT(0) {
-                pfo.PerformOperations()?;
-            }
-
-            Ok(FileOperationResult {
-                success: hr == HRESULT(0),
-                files_processed: 0,
-                files_failed: 0,
-                error: None,
-                elapsed_ms: 0,
-            })
-        } else {
-            // Fallback to SHFileOperation
-            fallback_copy(source, destination, flags)
-        }
+        // Fallback to SHFileOperation
+        fallback_copy(source, destination, flags)
     }
 }
 
@@ -233,11 +191,10 @@ pub fn delete_files(
     unsafe {
         let mut shfileop: SHFILEOPSTRUCTW = std::mem::zeroed();
         shfileop.wFunc = FO_DELETE;
-        shfileop.pFrom = PCWSTR::from_raw(
-            path.encode_utf16().chain(Some(0) + &'\0').collect::<Vec<_>>().as_ptr(), // Double null-terminated
-        );
+        let mut from_wide: Vec<u16> = path.encode_utf16().chain(Some(0)).chain(Some(0)).collect();
+        shfileop.pFrom = PCWSTR::from_raw(from_wide.as_ptr());
         shfileop.pTo = PCWSTR::null();
-        shfileop.fFlags = flags.combined() | FOF_ALLOWUNDO | FOF_NOCONFIRMATION;
+        shfileop.fFlags = flags.combined() | 0x00004000 | 0x00000010; // FOF_ALLOWUNDO | FOF_NOCONFIRMATION
         shfileop.hwnd = hwnd.unwrap_or(std::ptr::null_mut());
         shfileop.fAnyOperationsAborted = FALSE;
 

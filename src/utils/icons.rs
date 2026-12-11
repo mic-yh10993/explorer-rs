@@ -2,8 +2,9 @@
 //! Extracts icons from Windows Shell, file types, and provides thumbnail preview support
 //! Uses SHGetFileInfo, System Image List, and IThumbnailProvider for comprehensive icon support
 
-use windows::core::{GUID, w};
-use windows::Win32::Foundation::*;
+use windows::core::{GUID, w, Result, IUnknown};
+use windows::Win32::Foundation::{HRESULT, HICON, HIMAGELIST, PCWSTR, PWSTR, null_mut, BOOL};
+use windows::Win32::Graphics::Imaging::IImageList;
 use windows::Win32::UI::Shell::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -57,7 +58,7 @@ impl SystemImageList {
             let hr = SHGetImageList(
                 SHIL_LARGE, // 0x00000002 = 32x32 icons
                 &IImageList::IID,
-                &mut large_himl as *mut HIMAGELIST as *mut *mut v0::Unknown,
+                &mut large_himl as *mut HIMAGELIST as *mut *mut IUnknown,
             );
 
             // Get the small image list
@@ -65,7 +66,7 @@ impl SystemImageList {
             let hr2 = SHGetImageList(
                 SHIL_SMALL, // 0x00000000 = 16x16 icons (or 0 if same as large)
                 &IImageList::IID,
-                &mut small_himl as *mut HIMAGELIST as *mut *mut v0::Unknown,
+                &mut small_himl as *mut HIMAGELIST as *mut *mut IUnknown,
             );
 
             if hr == HRESULT(0) && hr2 == HRESULT(0) && !large_himl.is_null() && !small_himl.is_null() {

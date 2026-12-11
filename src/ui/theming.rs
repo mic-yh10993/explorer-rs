@@ -2,7 +2,7 @@
 //! Manages Windows theme integration including DWM attributes, registry theme reading,
 /// and system color palette for proper Explorer appearance replication
 
-use windows::core::HRESULT;
+use windows::core::{HRESULT, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 

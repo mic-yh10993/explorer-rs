@@ -137,6 +137,22 @@ impl ColumnHeader {
         ];
         &COLUMNS
     }
+
+    /// Setup the columns on the list view control
+    pub fn setup_columns(list_view: HWND) -> Result<()> {
+        unsafe {
+            for (i, col) in Self::all_columns().iter().enumerate() {
+                let mut column: LV_COLUMNW = std::mem::zeroed();
+                column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+                column.cx = col.width;
+                column.pszText = col.text.as_ptr() as *mut u16;
+                column.cchTextMax = col.text.len() as i32;
+                column.iSubItem = i as i32;
+                ListView_InsertColumnW(list_view, i as i32, &column);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Folder view window
@@ -186,7 +202,7 @@ impl FolderView {
     fn initialize_view(list_view: HWND, mode: FolderViewMode) -> Result<()> {
         unsafe {
             set_window_long_ptr_listview_style(list_view, mode)?;
-            ColumnHeader::setup_columns(list_view, &self.columns)?;
+            ColumnHeader::setup_columns(list_view)?;
         }
         Ok(())
     }
@@ -248,7 +264,7 @@ impl FolderView {
     }
 
     /// Sort items by the specified column
-    pub fn sort_items(&self, column: Column) {
+    pub fn sort_items(&mut self, column: Column) {
         unsafe {
             if self.sorted_column == Some(column) {
                 self.sorted_ascending = !self.sorted_ascending;
@@ -267,7 +283,6 @@ impl FolderView {
     }
 
     /// Comparison function for ListView sorting
-    // TODO: Make this a static function or closure
     extern "system" fn listview_compare(
         l_param1: LPARAM,
         l_param2: LPARAM,
@@ -322,8 +337,6 @@ impl FolderView {
     }
 }
 
-type HINSTANCE = isize;
-
 // Helper to set list view styles based on mode
 fn set_window_long_ptr_listview_style(list_view: HWND, mode: FolderViewMode) -> Result<()> {
     unsafe {
@@ -358,6 +371,7 @@ fn set_window_long_ptr_listview_style(list_view: HWND, mode: FolderViewMode) -> 
             HWND_TOP,
             0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
-        )
+        );
+        Ok(())
     }
 }

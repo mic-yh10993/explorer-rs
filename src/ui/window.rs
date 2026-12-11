@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use windows::core::{PCWSTR, w};
-use windows::Win32::Foundation::*;
+use windows::Win32::Foundation::{HWND, HINSTANCE, RECT, MSG, LRESULT, WPARAM, LPARAM, UINT, HWND as FoundationHWND, HMONITOR, MONITORINFO};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -253,7 +253,7 @@ impl MainWindow {
                 WM_PAINT => {
                     // Need to get the MainWindow instance back
                     // Simplified: just invalidate and let DefWindowProc handle it
-                    let _ = invalidaterect(hwnd, None, true);
+                    let _ = InvalidateRect(hwnd, None, true);
                     LRESULT(0)
                 }
                 WM_SIZE => {

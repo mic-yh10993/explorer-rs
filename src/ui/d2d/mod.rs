@@ -1,7 +1,7 @@
 //! Direct2D helpers - text rendering, shapes, images
 
 use windows::core::{w, PCWSTR, Result as WinResult};
-use windows::Win32::Foundation::*;
+use windows::Win32::Foundation::{HWND, RECT, GetClientRect};
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
 
@@ -20,7 +20,7 @@ impl D2DContext {
             )?;
 
             let rect: RECT = std::mem::zeroed();
-            GetClientRect(hwnd, &rect)?;
+            GetClientRect(hwnd, &rect);
 
             let size = D2D1_SIZE_F {
                 width: (rect.right - rect.left) as f32,

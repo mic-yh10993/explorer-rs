@@ -1,7 +1,7 @@
 //! Shell namespace abstraction - PIDL, IShellFolder, IShellItem
 
 use std::path::PathBuf;
-use windows::core::{w, PCWSTR, Result as WinResult};
+use windows::core::{w, PCWSTR, PWSTR, GUID, Result as WinResult};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::Shell::Common::*;

@@ -1,7 +1,7 @@
 //! PIDL (Pointer to Item ID List) utilities
 
 use std::path::PathBuf;
-use windows::core::{PCWSTR, Result as WinResult};
+use windows::core::{PCWSTR, PWSTR, Result as WinResult};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 

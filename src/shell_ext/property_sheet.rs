@@ -1,7 +1,7 @@
 //! Property sheet handler for file/folder properties
 //! Implements IShellExtInit and IPropertySheetExt interfaces
 
-use windows::core::{GUID, HRESULT};
+use windows::core::{GUID, HRESULT, Result, IUnknown};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
@@ -35,7 +35,7 @@ impl PropertySheetHandler {
 }
 
 impl IUnknown for PropertySheetHandler {
-    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut v0::Unknown) -> HRESULT {
+    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut IUnknown) -> HRESULT {
         unsafe {
             // Support IUnknown, IShellExtInit, and IPropertySheetExt
             let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
@@ -43,15 +43,15 @@ impl IUnknown for PropertySheetHandler {
             let is_ipropsext = *riid == windows::core::GUID::from_u128(0x0002151000000000C000000000000046);
 
             if is_iunknown {
-                ppv.write(self as *const _ as *mut v0::Unknown);
+                ppv.write(self as *const _ as *mut IUnknown);
                 self.add_ref();
                 HRESULT(0)
             } else if is_ishextinit {
-                ppv.write(self as *const _ as *mut v0::Unknown);
+                ppv.write(self as *const _ as *mut IUnknown);
                 self.add_ref();
                 HRESULT(0)
             } else if is_ipropsext {
-                ppv.write(self as *const _ as *mut v0::Unknown);
+                ppv.write(self as *const _ as *mut IUnknown);
                 self.add_ref();
                 HRESULT(0)
             } else {
@@ -79,7 +79,7 @@ impl IShellExtInit for PropertySheetHandler {
         unsafe {
             // Extract file paths from the data object
             let mut paths: Vec<PathBuf> = Vec::new();
-            
+
             // Try to get file information from the data object
             let mut fmtetc: FORMATETC = std::mem::zeroed();
             fmtetc.cfFormat = CF_HDROP;
@@ -87,11 +87,11 @@ impl IShellExtInit for PropertySheetHandler {
             fmtetc.dwAspect = DAS_ITEMID;
             fmtetc.lindex = -1;
             fmtetc.tymed = TYMED_HGLOBAL;
-            
+
             let mut pmedium: Option<STGMEDIUM> = None;
-            
+
             let hr = (*p_data_object).GetData(&fmtetc, &mut pmedium);
-            
+
             if hr == HRESULT(0) && pmedium.is_some() {
                 // We have HDROP data - extract file paths
                 let hdrop = unsafe { pmedium.unwrap().hGlobal };
@@ -99,7 +99,7 @@ impl IShellExtInit for PropertySheetHandler {
                     let file_count = unsafe {
                         DragQueryFileW(hdrop, 0xFFFFFFFF, null_mut(), 0)
                     } as usize;
-                    
+
                     for i in 0..file_count {
                         let mut buf: [u16; 260] = [0u16; 260];
                         let _ = unsafe {
@@ -112,7 +112,7 @@ impl IShellExtInit for PropertySheetHandler {
                     }
                 }
             }
-            
+
             // Store the initialized paths
             // In a real implementation, we'd need interior mutability since &self
             // But for now just return success
@@ -127,32 +127,16 @@ pub struct PropertySheetExt {
 }
 
 impl IUnknown for PropertySheetExt {
-    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut v0::Unknown) -> HRESULT {
-        unsafe {
-            let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
-            let is_ipropsext = *riid == windows::core::GUID::from_u128(0x0002151000000000C000000000000046);
-
-            if is_iunknown || is_ipropsext {
-                ppv.write(self as *const _ as *mut v0::Unknown);
-                self.add_ref();
-                HRESULT(0)
-            } else {
-                ppv.write(null_mut());
-                HRESULT(0x80004002)
-            }
-        }
+    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut IUnknown) -> HRESULT {
+        self.inner.query_interface(riid, ppv)
     }
 
     fn add_ref(&self) -> u32 {
-        self.ref_count.fetch_add(1, Ordering::Relaxed)
+        self.inner.add_ref()
     }
 
     fn release(&self) -> u32 {
-        let count = self.ref_count.fetch_sub(1, Ordering::Relaxed) - 1;
-        if count == 0 {
-            std::mem::drop(self);
-        }
-        count
+        self.inner.release()
     }
 }
 

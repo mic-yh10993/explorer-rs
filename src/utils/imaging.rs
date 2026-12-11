@@ -1,6 +1,7 @@
 //! Imaging utilities - thumbnail extraction
 
 use std::path::PathBuf;
+use windows::core::Result as WinResult;
 
 pub struct ThumbnailProvider;
 

@@ -2,11 +2,12 @@
 //! Implements IContextMenu interface for ExplorerRs shell integration
 //! This implements the full IContextMenu interface to enable right-click menus in Windows Explorer
 
-use windows::core::{Interface, GUID, HRESULT, PCWSTR};
-use windows::Win32::Foundation::*;
+use windows::core::{Interface, GUID, HRESULT, PCWSTR, Result, IUnknown};
+use windows::Win32::Foundation::{HWND, HMENU, null_mut};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 // IContextMenu interface GUID: 0002C13E-0000-0000-C000-000000000010
 const IID_IContextMenu: GUID = GUID::from_u128(0x0002C13E000000108000000000000010);
@@ -74,13 +75,13 @@ impl ContextMenuHandler {
 }
 
 impl IUnknown for ContextMenuHandler {
-    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut v0::Unknown) -> HRESULT {
+    fn query_interface(&self, riid: *const GUID, ppv: *mut *mut IUnknown) -> HRESULT {
         unsafe {
             let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
             let is_icontextmenu = *riid == IID_IContextMenu;
 
             if is_iunknown || is_icontextmenu {
-                ppv.write(self as *const _ as *mut v0::Unknown);
+                ppv.write(self as *const _ as *mut IUnknown);
                 self.add_ref();
                 HRESULT(0)
             } else {
@@ -138,8 +139,8 @@ impl IContextMenu for ContextMenuHandler {
         &self,
         hwnd: HWND,
         lp: *mut u16,
-        p_reserved: *mut Unknown,
-        p_context: *mut Unknown,
+        p_reserved: *mut IUnknown,
+        p_context: *mut IUnknown,
         n_show_cmd: i32,
     ) -> HRESULT {
         unsafe {
@@ -184,12 +185,12 @@ pub struct ContextMenuHandlerVtbl {
 
 #[repr(C)]
 struct Vtbl {
-    query_interface: unsafe fn(*const ContextMenuHandler, *const GUID, *mut *mut v0::Unknown) -> HRESULT,
+    query_interface: unsafe fn(*const ContextMenuHandler, *const GUID, *mut *mut IUnknown) -> HRESULT,
     add_ref: unsafe fn(*const ContextMenuHandler) -> u32,
     release: unsafe fn(*const ContextMenuHandler) -> u32,
     get_context_menu: unsafe fn(*const ContextMenuHandler, *mut u32, *mut u32, *mut u32) -> HRESULT,
     query_context_menu: unsafe fn(*const ContextMenuHandler, HMENU, u32, u32, u32, u32) -> HRESULT,
-    invoke_command: unsafe fn(*const ContextMenuHandler, HWND, *mut u16, *mut Unknown, *mut Unknown, i32) -> HRESULT,
+    invoke_command: unsafe fn(*const ContextMenuHandler, HWND, *mut u16, *mut IUnknown, *mut IUnknown, i32) -> HRESULT,
 }
 
 // Manual vtable construction
@@ -213,14 +214,14 @@ impl ContextMenuHandlerVtbl {
     fn query_interface_stub(
         this: *const ContextMenuHandler,
         riid: *const GUID,
-        ppv: *mut *mut v0::Unknown,
+        ppv: *mut *mut IUnknown,
     ) -> HRESULT {
         let handler = unsafe { &*this };
         let is_iunknown = *riid == windows::core::GUID::from_u128(0x0000000000000000C000000000000046);
         let is_icontextmenu = *riid == IID_IContextMenu;
 
         if is_iunknown || is_icontextmenu {
-            ppv.write(handler as *const _ as *mut v0::Unknown);
+            ppv.write(handler as *const _ as *mut IUnknown);
             handler.add_ref();
             HRESULT(0)
         } else {
@@ -270,8 +271,8 @@ impl ContextMenuHandlerVtbl {
         handler: *const ContextMenuHandler,
         hwnd: HWND,
         lp: *mut u16,
-        p_reserved: *mut Unknown,
-        p_context: *mut Unknown,
+        p_reserved: *mut IUnknown,
+        p_context: *mut IUnknown,
         n_show_cmd: i32,
     ) -> HRESULT {
         let h = unsafe { &*handler };
