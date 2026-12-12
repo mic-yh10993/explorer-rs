@@ -19,15 +19,16 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
-    InitCommonControlsEx, ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, LVCF_SUBITEM, LVCF_TEXT,
-    LVCF_WIDTH, LVCOLUMNW, LVIF_PARAM, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM,
-    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMW, LVNI_SELECTED,
+    InitCommonControlsEx, HIMAGELIST, ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, LVCF_SUBITEM,
+    LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_IMAGE, LVIF_PARAM, LVIF_TEXT, LVITEMW,
+    LVM_DELETEALLITEMS, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
+    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMW, LVNI_SELECTED, LVSIL_SMALL,
     LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_LIST, LVS_REPORT,
     LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK, NM_RCLICK,
 };
 use windows::Win32::UI::Shell::{
     SHFileOperationW, SHGetFileInfoW, ShellExecuteW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FO_DELETE,
-    SHFILEINFOW, SHFILEOPSTRUCTW, SHGFI_TYPENAME,
+    SHFILEINFOW, SHFILEOPSTRUCTW, SHGFI_SMALLICON, SHGFI_SYSICONINDEX, SHGFI_TYPENAME,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -59,6 +60,7 @@ struct ExplorerWindow {
     search: HWND,
     nav: HWND,
     list: HWND,
+    image_list: HIMAGELIST,
     status: HWND,
     buttons: [HWND; 3],
     current_path: PathBuf,
@@ -126,6 +128,7 @@ impl ExplorerWindow {
             search: HWND::default(),
             nav: HWND::default(),
             list: HWND::default(),
+            image_list: HIMAGELIST(0),
             status: HWND::default(),
             buttons: [HWND::default(); 3],
             current_path,
@@ -288,11 +291,22 @@ impl ExplorerWindow {
         self.entries = read_entries(&self.current_path);
         SendMessageW(self.list, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
         for (index, entry) in self.entries.iter().enumerate() {
+            let (image_list, image_index) = shell_icon(&entry.path);
+            if self.image_list.0 == 0 && image_list.0 != 0 {
+                self.image_list = image_list;
+                let _ = SendMessageW(
+                    self.list,
+                    LVM_SETIMAGELIST,
+                    WPARAM(LVSIL_SMALL as usize),
+                    LPARAM(self.image_list.0),
+                );
+            }
             let mut name = to_wide(&entry.name);
             let mut item = LVITEMW {
-                mask: LVIF_TEXT | LVIF_PARAM,
+                mask: LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE,
                 iItem: index as i32,
                 pszText: PWSTR(name.as_mut_ptr()),
+                iImage: image_index,
                 lParam: LPARAM(index as isize),
                 ..Default::default()
             };
@@ -444,9 +458,10 @@ impl ExplorerWindow {
         {
             let mut name = to_wide(&entry.name);
             let mut item = LVITEMW {
-                mask: LVIF_TEXT | LVIF_PARAM,
+                mask: LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE,
                 iItem: index as i32,
                 pszText: PWSTR(name.as_mut_ptr()),
+                iImage: shell_icon(&entry.path).1,
                 lParam: LPARAM(index as isize),
                 ..Default::default()
             };
@@ -518,6 +533,23 @@ unsafe fn shell_type_name(path: &Path) -> String {
         }
     }
     file_type(&path.to_string_lossy()).to_string()
+}
+
+unsafe fn shell_icon(path: &Path) -> (HIMAGELIST, i32) {
+    let wide = to_wide(&path.to_string_lossy());
+    let mut info = SHFILEINFOW::default();
+    let image_list = SHGetFileInfoW(
+        PCWSTR::from_raw(wide.as_ptr()),
+        Default::default(),
+        Some(&mut info),
+        std::mem::size_of::<SHFILEINFOW>() as u32,
+        SHGFI_SYSICONINDEX | SHGFI_SMALLICON,
+    );
+    if image_list == 0 {
+        (HIMAGELIST(0), 0)
+    } else {
+        (HIMAGELIST(image_list as isize), info.iIcon)
+    }
 }
 
 unsafe fn register_window_class(instance: HINSTANCE) -> Result<()> {
