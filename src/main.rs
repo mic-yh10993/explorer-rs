@@ -25,6 +25,10 @@ use windows::Win32::UI::Controls::{
     LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_LIST, LVS_REPORT,
     LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK, NM_RCLICK,
 };
+use windows::Win32::UI::Shell::{
+    SHFileOperationW, SHGetFileInfoW, ShellExecuteW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FO_DELETE,
+    SHFILEINFOW, SHFILEOPSTRUCTW, SHGFI_TYPENAME,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS_NAME: PCWSTR = w!("ExplorerRsWindowClass");
@@ -39,6 +43,7 @@ const ID_STATUS: usize = 1007;
 const ID_NAV: usize = 1008;
 const ID_CONTEXT_OPEN: usize = 1101;
 const ID_CONTEXT_DELETE: usize = 1102;
+const ID_CONTEXT_PROPERTIES: usize = 1103;
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -302,7 +307,7 @@ impl ExplorerWindow {
                 if entry.is_directory {
                     "文件夹".to_string()
                 } else {
-                    file_type(&entry.name).to_string()
+                    shell_type_name(&entry.path)
                 },
                 if entry.is_directory {
                     String::new()
@@ -394,6 +399,8 @@ impl ExplorerWindow {
         };
         let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_OPEN, w!("打开"));
         let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_DELETE, w!("删除"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_PROPERTIES, w!("属性"));
         let mut point = POINT::default();
         let _ = GetCursorPos(&mut point);
         let command = TrackPopupMenu(
@@ -417,15 +424,11 @@ impl ExplorerWindow {
                 }
             }
             ID_CONTEXT_DELETE => {
-                let result = if entry.is_directory {
-                    std::fs::remove_dir_all(&entry.path)
-                } else {
-                    std::fs::remove_file(&entry.path)
-                };
-                if result.is_ok() {
+                if move_to_recycle_bin(&self.hwnd, &entry.path) {
                     self.refresh_current_folder();
                 }
             }
+            ID_CONTEXT_PROPERTIES => show_properties(&self.hwnd, &entry.path),
             _ => {}
         }
     }
@@ -453,11 +456,8 @@ impl ExplorerWindow {
                 WPARAM(0),
                 LPARAM((&item as *const LVITEMW) as isize),
             );
-            let mut type_text = to_wide(if entry.is_directory {
-                "文件夹"
-            } else {
-                file_type(&entry.name)
-            });
+            let type_name = shell_type_name(&entry.path);
+            let mut type_text = to_wide(&type_name);
             item.mask = LVIF_TEXT;
             item.iSubItem = 1;
             item.pszText = PWSTR(type_text.as_mut_ptr());
@@ -469,6 +469,55 @@ impl ExplorerWindow {
             );
         }
     }
+}
+
+unsafe fn move_to_recycle_bin(hwnd: &HWND, path: &Path) -> bool {
+    let mut source = to_wide(&path.to_string_lossy());
+    source.push(0);
+    let mut operation = SHFILEOPSTRUCTW {
+        hwnd: *hwnd,
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR::from_raw(source.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0) as u16,
+        ..Default::default()
+    };
+    SHFileOperationW(&mut operation) == 0 && !operation.fAnyOperationsAborted.as_bool()
+}
+
+unsafe fn show_properties(hwnd: &HWND, path: &Path) {
+    let wide = to_wide(&path.to_string_lossy());
+    let _ = ShellExecuteW(
+        *hwnd,
+        w!("properties"),
+        PCWSTR::from_raw(wide.as_ptr()),
+        None,
+        None,
+        SW_SHOWNORMAL,
+    );
+}
+
+unsafe fn shell_type_name(path: &Path) -> String {
+    let wide = to_wide(&path.to_string_lossy());
+    let mut info = SHFILEINFOW::default();
+    let result = SHGetFileInfoW(
+        PCWSTR::from_raw(wide.as_ptr()),
+        Default::default(),
+        Some(&mut info),
+        std::mem::size_of::<SHFILEINFOW>() as u32,
+        SHGFI_TYPENAME,
+    );
+    if result != 0 {
+        let length = info
+            .szTypeName
+            .iter()
+            .position(|value| *value == 0)
+            .unwrap_or(info.szTypeName.len());
+        let value = String::from_utf16_lossy(&info.szTypeName[..length]);
+        if !value.is_empty() {
+            return value;
+        }
+    }
+    file_type(&path.to_string_lossy()).to_string()
 }
 
 unsafe fn register_window_class(instance: HINSTANCE) -> Result<()> {
