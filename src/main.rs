@@ -7,6 +7,8 @@
 
 #![windows_subsystem = "windows"]
 
+mod shell_preview;
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +59,12 @@ struct ExplorerWindow {
 }
 
 fn main() {
-    if let Err(error) = run() {
+    let result = if std::env::args().any(|argument| argument == "--shell-preview") {
+        shell_preview::run()
+    } else {
+        run()
+    };
+    if let Err(error) = result {
         let diagnostic =
             format!("ExplorerRS startup failed.\nDisplay: {error}\nDebug: {error:?}\n");
         let _ = std::fs::write("explorer-rs-startup-error.log", diagnostic);

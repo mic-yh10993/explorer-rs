@@ -55,6 +55,19 @@ jobs:
         run: cargo build --bin explorer-rs
         timeout-minutes: 30
 
+      - name: Build and launch reversible Shell Preview
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $preview = Start-Process -FilePath 'target\debug\explorer-rs.exe' -ArgumentList '--shell-preview' -PassThru
+          Start-Sleep -Seconds 4
+          if ($preview.HasExited) {
+            Write-Warning "Shell Preview exited before the smoke check (exit code $($preview.ExitCode))."
+          } else {
+            Stop-Process -Id $preview.Id -Force
+          }
+
       - name: Launch app and capture desktop screenshot
         shell: pwsh
         continue-on-error: true
