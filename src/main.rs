@@ -22,8 +22,8 @@ use windows::Win32::UI::Controls::{
     InitCommonControlsEx, ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, LVCF_SUBITEM, LVCF_TEXT,
     LVCF_WIDTH, LVCOLUMNW, LVIF_PARAM, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM,
     LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMW, LVNI_SELECTED,
-    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHOWSELALWAYS,
-    NMHDR, NM_DBLCLK,
+    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_LIST, LVS_REPORT,
+    LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -36,6 +36,7 @@ const ID_ADDRESS: usize = 1004;
 const ID_SEARCH: usize = 1005;
 const ID_LIST: usize = 1006;
 const ID_STATUS: usize = 1007;
+const ID_NAV: usize = 1008;
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -49,6 +50,7 @@ struct ExplorerWindow {
     hwnd: HWND,
     address: HWND,
     search: HWND,
+    nav: HWND,
     list: HWND,
     status: HWND,
     buttons: [HWND; 3],
@@ -56,6 +58,7 @@ struct ExplorerWindow {
     back_stack: Vec<PathBuf>,
     forward_stack: Vec<PathBuf>,
     entries: Vec<Entry>,
+    nav_paths: Vec<PathBuf>,
 }
 
 fn main() {
@@ -114,6 +117,7 @@ impl ExplorerWindow {
             hwnd: HWND::default(),
             address: HWND::default(),
             search: HWND::default(),
+            nav: HWND::default(),
             list: HWND::default(),
             status: HWND::default(),
             buttons: [HWND::default(); 3],
@@ -121,6 +125,7 @@ impl ExplorerWindow {
             back_stack: Vec::new(),
             forward_stack: Vec::new(),
             entries: Vec::new(),
+            nav_paths: Vec::new(),
         }
     }
 
@@ -165,6 +170,18 @@ impl ExplorerWindow {
             instance,
             ID_SEARCH,
         );
+        self.nav = create_child(
+            w!("SysListView32"),
+            w!(""),
+            WS_EX_CLIENTEDGE,
+            WS_CHILD
+                | WS_VISIBLE
+                | WS_TABSTOP
+                | WINDOW_STYLE(LVS_LIST | LVS_SINGLESEL | LVS_SHOWSELALWAYS),
+            hwnd,
+            instance,
+            ID_NAV,
+        );
         self.list = create_child(
             w!("SysListView32"),
             w!(""),
@@ -184,6 +201,12 @@ impl ExplorerWindow {
             ID_STATUS,
         );
 
+        let _ = SendMessageW(
+            self.nav,
+            LVM_SETEXTENDEDLISTVIEWSTYLE,
+            WPARAM(LVS_EX_DOUBLEBUFFER as usize),
+            LPARAM(LVS_EX_DOUBLEBUFFER as isize),
+        );
         let extended = LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER;
         let _ = SendMessageW(
             self.list,
@@ -192,7 +215,44 @@ impl ExplorerWindow {
             LPARAM(extended as isize),
         );
         self.add_columns();
+        self.populate_navigation();
         self.refresh_current_folder();
+    }
+
+    unsafe fn populate_navigation(&mut self) {
+        let home = std::env::var_os("USERPROFILE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\"));
+        let candidates = [
+            ("主页", home.clone()),
+            ("桌面", home.join("Desktop")),
+            ("文档", home.join("Documents")),
+            ("下载", home.join("Downloads")),
+            ("图片", home.join("Pictures")),
+            ("音乐", home.join("Music")),
+            ("视频", home.join("Videos")),
+        ];
+        for (title, path) in candidates {
+            if !path.is_dir() {
+                continue;
+            }
+            let index = self.nav_paths.len();
+            self.nav_paths.push(path);
+            let mut text = to_wide(title);
+            let item = LVITEMW {
+                mask: LVIF_TEXT | LVIF_PARAM,
+                iItem: index as i32,
+                pszText: PWSTR(text.as_mut_ptr()),
+                lParam: LPARAM(index as isize),
+                ..Default::default()
+            };
+            let _ = SendMessageW(
+                self.nav,
+                LVM_INSERTITEMW,
+                WPARAM(0),
+                LPARAM((&item as *const LVITEMW) as isize),
+            );
+        }
     }
 
     unsafe fn add_columns(&self) {
@@ -419,6 +479,19 @@ unsafe extern "system" fn window_proc(
                 let header = &*(lparam.0 as *const NMHDR);
                 if header.idFrom as usize == ID_LIST && header.code == NM_DBLCLK {
                     (*state_ptr).activate_selected();
+                } else if header.idFrom as usize == ID_NAV
+                    && (header.code == NM_CLICK || header.code == NM_DBLCLK)
+                {
+                    let index = SendMessageW(
+                        (*state_ptr).nav,
+                        LVM_GETNEXTITEM,
+                        WPARAM(usize::MAX),
+                        LPARAM(LVNI_SELECTED as isize),
+                    )
+                    .0 as usize;
+                    if let Some(path) = (&(*state_ptr).nav_paths).get(index).cloned() {
+                        (*state_ptr).navigate_to(path, true);
+                    }
                 }
             }
             LRESULT(0)
@@ -464,7 +537,8 @@ unsafe fn layout_controls(state: &ExplorerWindow) {
         true,
     );
     let _ = MoveWindow(state.search, width - 200, 8, 192, 30, true);
-    let _ = MoveWindow(state.list, 8, 46, width - 16, height - 82, true);
+    let _ = MoveWindow(state.nav, 8, 46, 220, height - 82, true);
+    let _ = MoveWindow(state.list, 236, 46, width - 244, height - 82, true);
     let _ = MoveWindow(state.status, 8, height - 28, width - 16, 20, true);
 }
 
