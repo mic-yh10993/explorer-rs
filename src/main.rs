@@ -21,10 +21,11 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     InitCommonControlsEx, HIMAGELIST, ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, LVCF_SUBITEM,
     LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_IMAGE, LVIF_PARAM, LVIF_TEXT, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMW, LVNI_SELECTED, LVSIL_SMALL,
-    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_LIST, LVS_REPORT,
-    LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK, NM_RCLICK,
+    LVM_DELETEALLITEMS, LVM_EDITLABELW, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
+    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMW, LVNI_SELECTED, LVN_ENDLABELEDITW,
+    LVSIL_SMALL, LVS_EDITLABELS, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES,
+    LVS_LIST, LVS_REPORT, LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NMLVDISPINFOW, NM_CLICK,
+    NM_DBLCLK, NM_RCLICK,
 };
 use windows::Win32::UI::Shell::{
     SHFileOperationW, SHGetFileInfoW, ShellExecuteW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FO_DELETE,
@@ -45,6 +46,7 @@ const ID_NAV: usize = 1008;
 const ID_CONTEXT_OPEN: usize = 1101;
 const ID_CONTEXT_DELETE: usize = 1102;
 const ID_CONTEXT_PROPERTIES: usize = 1103;
+const ID_CONTEXT_RENAME: usize = 1104;
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -196,7 +198,10 @@ impl ExplorerWindow {
             w!("SysListView32"),
             w!(""),
             WS_EX_CLIENTEDGE,
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(LVS_REPORT | LVS_SHOWSELALWAYS),
+            WS_CHILD
+                | WS_VISIBLE
+                | WS_TABSTOP
+                | WINDOW_STYLE(LVS_REPORT | LVS_SHOWSELALWAYS | LVS_EDITLABELS),
             hwnd,
             instance,
             ID_LIST,
@@ -412,6 +417,7 @@ impl ExplorerWindow {
             return;
         };
         let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_OPEN, w!("打开"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_RENAME, w!("重命名"));
         let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_DELETE, w!("删除"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_PROPERTIES, w!("属性"));
@@ -442,8 +448,34 @@ impl ExplorerWindow {
                     self.refresh_current_folder();
                 }
             }
+            ID_CONTEXT_RENAME => {
+                let _ = SendMessageW(self.list, LVM_EDITLABELW, WPARAM(index), LPARAM(0));
+            }
             ID_CONTEXT_PROPERTIES => show_properties(&self.hwnd, &entry.path),
             _ => {}
+        }
+    }
+
+    unsafe fn finish_rename(&mut self, info: &NMLVDISPINFOW) -> bool {
+        if info.item.pszText.is_null() {
+            return false;
+        }
+        let old_index = info.item.iItem as usize;
+        let Some(entry) = self.entries.get(old_index) else {
+            return false;
+        };
+        let Ok(new_name) = PCWSTR::from_raw(info.item.pszText.0).to_string() else {
+            return false;
+        };
+        if new_name.is_empty() || new_name == entry.name || new_name.contains(['\\', '/']) {
+            return false;
+        }
+        let target = entry.path.with_file_name(new_name);
+        if std::fs::rename(&entry.path, target).is_ok() {
+            self.refresh_current_folder();
+            true
+        } else {
+            false
         }
     }
 
@@ -612,6 +644,7 @@ unsafe extern "system" fn window_proc(
             LRESULT(0)
         }
         WM_NOTIFY => {
+            let mut notify_result = 0;
             if !state_ptr.is_null() {
                 let header = &*(lparam.0 as *const NMHDR);
                 if header.idFrom as usize == ID_LIST && header.code == NM_DBLCLK {
@@ -631,9 +664,12 @@ unsafe extern "system" fn window_proc(
                     if let Some(path) = (&(*state_ptr).nav_paths).get(index).cloned() {
                         (*state_ptr).navigate_to(path, true);
                     }
+                } else if header.idFrom as usize == ID_LIST && header.code == LVN_ENDLABELEDITW {
+                    let info = &*(lparam.0 as *const NMLVDISPINFOW);
+                    notify_result = (*state_ptr).finish_rename(info) as isize;
                 }
             }
-            LRESULT(0)
+            LRESULT(notify_result)
         }
         WM_PAINT => {
             paint_background(hwnd);
