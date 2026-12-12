@@ -22,6 +22,7 @@ const START_CLASS: PCWSTR = w!("ExplorerRsPreviewStartMenu");
 const ID_START: usize = 2001;
 const ID_EXPLORER: usize = 2002;
 const ID_SETTINGS: usize = 2003;
+const ID_EXPLORER_WINDOW: usize = 2004;
 const ID_DESKTOP_HOME: usize = 3001;
 const ID_DESKTOP_RECYCLE: usize = 3002;
 const ID_CLOCK: usize = 3003;
@@ -116,17 +117,21 @@ unsafe fn work_area() -> RECT {
 }
 
 unsafe fn create_taskbar_buttons(parent: HWND, instance: HINSTANCE) {
-    let buttons = [(ID_START, "⊞"), (ID_EXPLORER, "文件")];
-    for (id, title) in buttons {
+    let buttons = [
+        (ID_START, "⊞", 8, 48),
+        (ID_EXPLORER, "文件", 64, 72),
+        (ID_EXPLORER_WINDOW, "ExplorerRS", 144, 104),
+    ];
+    for (id, title, x, width) in buttons {
         let wide = to_wide(title);
         let _ = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("Button"),
             PCWSTR::from_raw(wide.as_ptr()),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32),
-            if id == ID_START { 8 } else { 64 },
+            x,
             7,
-            if id == ID_START { 48 } else { 72 },
+            width,
             34,
             parent,
             HMENU(id as *mut c_void),
@@ -255,7 +260,7 @@ unsafe extern "system" fn taskbar_proc(
         WM_COMMAND => {
             match (wparam.0 & 0xffff) as usize {
                 ID_START => toggle_start_menu(hwnd),
-                ID_EXPLORER => launch_explorer(),
+                ID_EXPLORER | ID_EXPLORER_WINDOW => launch_explorer(),
                 _ => {}
             }
             LRESULT(0)
