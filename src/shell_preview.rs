@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Gdi::{
     TextOutW, HBRUSH, PAINTSTRUCT, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const DESKTOP_CLASS: PCWSTR = w!("ExplorerRsPreviewDesktop");
@@ -21,6 +22,9 @@ const START_CLASS: PCWSTR = w!("ExplorerRsPreviewStartMenu");
 const ID_START: usize = 2001;
 const ID_EXPLORER: usize = 2002;
 const ID_SETTINGS: usize = 2003;
+const ID_DESKTOP_HOME: usize = 3001;
+const ID_DESKTOP_RECYCLE: usize = 3002;
+const ID_CLOCK: usize = 3003;
 
 static mut START_MENU: HWND = HWND(std::ptr::null_mut());
 
@@ -46,6 +50,7 @@ pub fn run() -> Result<()> {
             instance,
             None,
         )?;
+        create_desktop_icons(desktop, instance);
         let taskbar_height = 48;
         let taskbar = CreateWindowExW(
             WS_EX_TOPMOST,
@@ -129,6 +134,57 @@ unsafe fn create_taskbar_buttons(parent: HWND, instance: HINSTANCE) {
             None,
         );
     }
+    let clock = CreateWindowExW(
+        WINDOW_EX_STYLE(0),
+        w!("Static"),
+        w!("--:--"),
+        WS_CHILD | WS_VISIBLE,
+        0,
+        13,
+        88,
+        22,
+        parent,
+        HMENU(ID_CLOCK as *mut c_void),
+        instance,
+        None,
+    );
+    let _ = SetTimer(parent, 1, 1000, None);
+    if let Ok(clock) = clock {
+        update_clock(clock);
+    }
+}
+
+unsafe fn create_desktop_icons(parent: HWND, instance: HINSTANCE) {
+    for (id, title, x, y) in [
+        (ID_DESKTOP_HOME, "此电脑", 24, 112),
+        (ID_DESKTOP_RECYCLE, "回收站", 24, 170),
+    ] {
+        let wide = to_wide(title);
+        let _ = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("Button"),
+            PCWSTR::from_raw(wide.as_ptr()),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32),
+            x,
+            y,
+            112,
+            40,
+            parent,
+            HMENU(id as *mut c_void),
+            instance,
+            None,
+        );
+    }
+}
+
+unsafe fn update_clock(clock: HWND) {
+    if clock.is_invalid() {
+        return;
+    }
+    let time = GetLocalTime();
+    let text = format!("{:02}:{:02}", time.wHour, time.wMinute);
+    let wide = to_wide(&text);
+    let _ = SetWindowTextW(clock, PCWSTR::from_raw(wide.as_ptr()));
 }
 
 unsafe extern "system" fn desktop_proc(
@@ -138,6 +194,18 @@ unsafe extern "system" fn desktop_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
+        WM_COMMAND => {
+            match (wparam.0 & 0xffff) as usize {
+                ID_DESKTOP_HOME => launch_explorer(),
+                ID_DESKTOP_RECYCLE => {
+                    let _ = std::process::Command::new("explorer.exe")
+                        .arg("shell:RecycleBinFolder")
+                        .spawn();
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut paint = PAINTSTRUCT::default();
             let hdc = BeginPaint(hwnd, &mut paint);
@@ -170,6 +238,20 @@ unsafe extern "system" fn taskbar_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
+        WM_SIZE => {
+            if let Ok(clock) = GetDlgItem(hwnd, ID_CLOCK as i32) {
+                let mut rect = RECT::default();
+                let _ = GetClientRect(hwnd, &mut rect);
+                let _ = MoveWindow(clock, rect.right - 96, 10, 88, 28, true);
+            }
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            if let Ok(clock) = GetDlgItem(hwnd, ID_CLOCK as i32) {
+                update_clock(clock);
+            }
+            LRESULT(0)
+        }
         WM_COMMAND => {
             match (wparam.0 & 0xffff) as usize {
                 ID_START => toggle_start_menu(hwnd),
