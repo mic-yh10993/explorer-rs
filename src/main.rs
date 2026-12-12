@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 use windows::core::{w, Result, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HBRUSH, PAINTSTRUCT,
 };
@@ -23,7 +23,7 @@ use windows::Win32::UI::Controls::{
     LVCF_WIDTH, LVCOLUMNW, LVIF_PARAM, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM,
     LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMW, LVNI_SELECTED,
     LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_LIST, LVS_REPORT,
-    LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK,
+    LVS_SHOWSELALWAYS, LVS_SINGLESEL, NMHDR, NM_CLICK, NM_DBLCLK, NM_RCLICK,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -37,6 +37,8 @@ const ID_SEARCH: usize = 1005;
 const ID_LIST: usize = 1006;
 const ID_STATUS: usize = 1007;
 const ID_NAV: usize = 1008;
+const ID_CONTEXT_OPEN: usize = 1101;
+const ID_CONTEXT_DELETE: usize = 1102;
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -360,17 +362,71 @@ impl ExplorerWindow {
     }
 
     unsafe fn activate_selected(&mut self) {
-        let index = SendMessageW(
+        let index = self.selected_index();
+        if let Some(entry) = self.entries.get(index) {
+            if entry.is_directory {
+                self.navigate_to(entry.path.clone(), true);
+            } else {
+                let _ = std::process::Command::new("explorer.exe")
+                    .arg(&entry.path)
+                    .spawn();
+            }
+        }
+    }
+
+    unsafe fn selected_index(&self) -> usize {
+        SendMessageW(
             self.list,
             LVM_GETNEXTITEM,
             WPARAM(usize::MAX),
             LPARAM(LVNI_SELECTED as isize),
         )
-        .0 as usize;
-        if let Some(entry) = self.entries.get(index) {
-            if entry.is_directory {
-                self.navigate_to(entry.path.clone(), true);
+        .0 as usize
+    }
+
+    unsafe fn show_context_menu(&mut self) {
+        let index = self.selected_index();
+        let Some(entry) = self.entries.get(index).cloned() else {
+            return;
+        };
+        let Ok(menu) = CreatePopupMenu() else {
+            return;
+        };
+        let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_OPEN, w!("打开"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_CONTEXT_DELETE, w!("删除"));
+        let mut point = POINT::default();
+        let _ = GetCursorPos(&mut point);
+        let command = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            point.x,
+            point.y,
+            0,
+            self.hwnd,
+            None,
+        );
+        let _ = DestroyMenu(menu);
+        match command.0 as usize {
+            ID_CONTEXT_OPEN => {
+                if entry.is_directory {
+                    self.navigate_to(entry.path, true);
+                } else {
+                    let _ = std::process::Command::new("explorer.exe")
+                        .arg(entry.path)
+                        .spawn();
+                }
             }
+            ID_CONTEXT_DELETE => {
+                let result = if entry.is_directory {
+                    std::fs::remove_dir_all(&entry.path)
+                } else {
+                    std::fs::remove_file(&entry.path)
+                };
+                if result.is_ok() {
+                    self.refresh_current_folder();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -479,6 +535,8 @@ unsafe extern "system" fn window_proc(
                 let header = &*(lparam.0 as *const NMHDR);
                 if header.idFrom as usize == ID_LIST && header.code == NM_DBLCLK {
                     (*state_ptr).activate_selected();
+                } else if header.idFrom as usize == ID_LIST && header.code == NM_RCLICK {
+                    (*state_ptr).show_context_menu();
                 } else if header.idFrom as usize == ID_NAV
                     && (header.code == NM_CLICK || header.code == NM_DBLCLK)
                 {
