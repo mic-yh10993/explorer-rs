@@ -1,0 +1,581 @@
+//! ExplorerRS - a native Win32 file explorer written in Rust.
+//!
+//! This first vertical slice keeps the rendering stack small and dependable:
+//! native common controls provide the navigation shell while the application
+//! model owns the current folder and history. The visual layer can evolve
+//! toward Fluent/Mica without rewriting navigation and enumeration.
+
+#![windows_subsystem = "windows"]
+
+use std::ffi::c_void;
+use std::path::{Path, PathBuf};
+
+use windows::core::{w, Result, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HBRUSH, PAINTSTRUCT,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::{
+    InitCommonControlsEx, ICC_LISTVIEW_CLASSES, INITCOMMONCONTROLSEX, LVCF_SUBITEM, LVCF_TEXT,
+    LVCF_WIDTH, LVCOLUMNW, LVIF_PARAM, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM,
+    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMW, LVNI_SELECTED,
+    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHOWSELALWAYS,
+    NMHDR, NM_DBLCLK,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+const CLASS_NAME: PCWSTR = w!("ExplorerRsWindowClass");
+const WINDOW_TITLE: PCWSTR = w!("ExplorerRS");
+const ID_BACK: usize = 1001;
+const ID_FORWARD: usize = 1002;
+const ID_UP: usize = 1003;
+const ID_ADDRESS: usize = 1004;
+const ID_SEARCH: usize = 1005;
+const ID_LIST: usize = 1006;
+const ID_STATUS: usize = 1007;
+
+#[derive(Debug, Clone)]
+struct Entry {
+    path: PathBuf,
+    name: String,
+    is_directory: bool,
+    size: u64,
+}
+
+struct ExplorerWindow {
+    hwnd: HWND,
+    address: HWND,
+    search: HWND,
+    list: HWND,
+    status: HWND,
+    buttons: [HWND; 3],
+    current_path: PathBuf,
+    back_stack: Vec<PathBuf>,
+    forward_stack: Vec<PathBuf>,
+    entries: Vec<Entry>,
+}
+
+fn main() {
+    if let Err(error) = run() {
+        let diagnostic =
+            format!("ExplorerRS startup failed.\nDisplay: {error}\nDebug: {error:?}\n");
+        let _ = std::fs::write("explorer-rs-startup-error.log", diagnostic);
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    unsafe {
+        let controls = INITCOMMONCONTROLSEX {
+            dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
+            dwICC: ICC_LISTVIEW_CLASSES,
+        };
+        let _ = InitCommonControlsEx(&controls);
+        let instance: HINSTANCE = GetModuleHandleW(None)?.into();
+        register_window_class(instance)?;
+
+        let initial_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("C:\\"));
+        let state_ptr = Box::into_raw(Box::new(ExplorerWindow::new(initial_path)));
+        let _hwnd = CreateWindowExW(
+            WS_EX_APPWINDOW,
+            CLASS_NAME,
+            WINDOW_TITLE,
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            1280,
+            820,
+            None,
+            None,
+            instance,
+            Some(state_ptr.cast()),
+        )?;
+
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    Ok(())
+}
+
+impl ExplorerWindow {
+    fn new(current_path: PathBuf) -> Self {
+        Self {
+            hwnd: HWND::default(),
+            address: HWND::default(),
+            search: HWND::default(),
+            list: HWND::default(),
+            status: HWND::default(),
+            buttons: [HWND::default(); 3],
+            current_path,
+            back_stack: Vec::new(),
+            forward_stack: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    unsafe fn initialize(&mut self, hwnd: HWND, instance: HINSTANCE) {
+        self.hwnd = hwnd;
+        for (index, (id, label)) in [(ID_BACK, "‹"), (ID_FORWARD, "›"), (ID_UP, "↑")]
+            .into_iter()
+            .enumerate()
+        {
+            let wide = to_wide(label);
+            self.buttons[index] = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("Button"),
+                PCWSTR::from_raw(wide.as_ptr()),
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                0,
+                0,
+                0,
+                0,
+                hwnd,
+                HMENU(id as *mut c_void),
+                instance,
+                None,
+            )
+            .unwrap_or_default();
+        }
+        self.address = create_child(
+            w!("Edit"),
+            w!(""),
+            WS_EX_CLIENTEDGE,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+            hwnd,
+            instance,
+            ID_ADDRESS,
+        );
+        self.search = create_child(
+            w!("Edit"),
+            w!("搜索此文件夹"),
+            WS_EX_CLIENTEDGE,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+            hwnd,
+            instance,
+            ID_SEARCH,
+        );
+        self.list = create_child(
+            w!("SysListView32"),
+            w!(""),
+            WS_EX_CLIENTEDGE,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(LVS_REPORT | LVS_SHOWSELALWAYS),
+            hwnd,
+            instance,
+            ID_LIST,
+        );
+        self.status = create_child(
+            w!("Static"),
+            w!(""),
+            WINDOW_EX_STYLE(0),
+            WS_CHILD | WS_VISIBLE,
+            hwnd,
+            instance,
+            ID_STATUS,
+        );
+
+        let extended = LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER;
+        let _ = SendMessageW(
+            self.list,
+            LVM_SETEXTENDEDLISTVIEWSTYLE,
+            WPARAM(extended as usize),
+            LPARAM(extended as isize),
+        );
+        self.add_columns();
+        self.refresh_current_folder();
+    }
+
+    unsafe fn add_columns(&self) {
+        for (index, (title, width)) in [("名称", 360), ("类型", 160), ("大小", 120)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut title = to_wide(title);
+            let column = LVCOLUMNW {
+                mask: LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM,
+                cx: width,
+                pszText: PWSTR(title.as_mut_ptr()),
+                iSubItem: index as i32,
+                ..Default::default()
+            };
+            let _ = SendMessageW(
+                self.list,
+                LVM_INSERTCOLUMNW,
+                WPARAM(index),
+                LPARAM((&column as *const LVCOLUMNW) as isize),
+            );
+        }
+    }
+
+    unsafe fn refresh_current_folder(&mut self) {
+        self.entries = read_entries(&self.current_path);
+        SendMessageW(self.list, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
+        for (index, entry) in self.entries.iter().enumerate() {
+            let mut name = to_wide(&entry.name);
+            let mut item = LVITEMW {
+                mask: LVIF_TEXT | LVIF_PARAM,
+                iItem: index as i32,
+                pszText: PWSTR(name.as_mut_ptr()),
+                lParam: LPARAM(index as isize),
+                ..Default::default()
+            };
+            let _ = SendMessageW(
+                self.list,
+                LVM_INSERTITEMW,
+                WPARAM(0),
+                LPARAM((&item as *const LVITEMW) as isize),
+            );
+            let values = [
+                String::new(),
+                if entry.is_directory {
+                    "文件夹".to_string()
+                } else {
+                    file_type(&entry.name).to_string()
+                },
+                if entry.is_directory {
+                    String::new()
+                } else {
+                    format_size(entry.size)
+                },
+            ];
+            for (sub_item, value) in values.into_iter().enumerate().skip(1) {
+                let mut text = to_wide(&value);
+                item.mask = LVIF_TEXT;
+                item.iSubItem = sub_item as i32;
+                item.pszText = PWSTR(text.as_mut_ptr());
+                let _ = SendMessageW(
+                    self.list,
+                    LVM_SETITEMW,
+                    WPARAM(0),
+                    LPARAM((&item as *const LVITEMW) as isize),
+                );
+            }
+        }
+        set_text(self.address, &self.current_path.to_string_lossy());
+        set_text(self.status, &format!("{} 个项目", self.entries.len()));
+    }
+
+    unsafe fn navigate_to(&mut self, path: PathBuf, record_history: bool) {
+        if !path.is_dir() {
+            return;
+        }
+        if record_history && path != self.current_path {
+            self.back_stack.push(self.current_path.clone());
+            self.forward_stack.clear();
+        }
+        self.current_path = path;
+        self.refresh_current_folder();
+    }
+
+    unsafe fn navigate_back(&mut self) {
+        if let Some(path) = self.back_stack.pop() {
+            self.forward_stack.push(self.current_path.clone());
+            self.current_path = path;
+            self.refresh_current_folder();
+        }
+    }
+
+    unsafe fn navigate_forward(&mut self) {
+        if let Some(path) = self.forward_stack.pop() {
+            self.back_stack.push(self.current_path.clone());
+            self.current_path = path;
+            self.refresh_current_folder();
+        }
+    }
+
+    unsafe fn navigate_up(&mut self) {
+        if let Some(parent) = self.current_path.parent().map(Path::to_path_buf) {
+            self.navigate_to(parent, true);
+        }
+    }
+
+    unsafe fn activate_selected(&mut self) {
+        let index = SendMessageW(
+            self.list,
+            LVM_GETNEXTITEM,
+            WPARAM(usize::MAX),
+            LPARAM(LVNI_SELECTED as isize),
+        )
+        .0 as usize;
+        if let Some(entry) = self.entries.get(index) {
+            if entry.is_directory {
+                self.navigate_to(entry.path.clone(), true);
+            }
+        }
+    }
+
+    unsafe fn search(&mut self) {
+        let query = get_text(self.search).to_lowercase();
+        SendMessageW(self.list, LVM_DELETEALLITEMS, WPARAM(0), LPARAM(0));
+        for (index, entry) in self
+            .entries
+            .iter()
+            .filter(|entry| query.is_empty() || entry.name.to_lowercase().contains(&query))
+            .enumerate()
+        {
+            let mut name = to_wide(&entry.name);
+            let mut item = LVITEMW {
+                mask: LVIF_TEXT | LVIF_PARAM,
+                iItem: index as i32,
+                pszText: PWSTR(name.as_mut_ptr()),
+                lParam: LPARAM(index as isize),
+                ..Default::default()
+            };
+            let _ = SendMessageW(
+                self.list,
+                LVM_INSERTITEMW,
+                WPARAM(0),
+                LPARAM((&item as *const LVITEMW) as isize),
+            );
+            let mut type_text = to_wide(if entry.is_directory {
+                "文件夹"
+            } else {
+                file_type(&entry.name)
+            });
+            item.mask = LVIF_TEXT;
+            item.iSubItem = 1;
+            item.pszText = PWSTR(type_text.as_mut_ptr());
+            let _ = SendMessageW(
+                self.list,
+                LVM_SETITEMW,
+                WPARAM(0),
+                LPARAM((&item as *const LVITEMW) as isize),
+            );
+        }
+    }
+}
+
+unsafe fn register_window_class(instance: HINSTANCE) -> Result<()> {
+    let class = WNDCLASSW {
+        style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
+        lpfnWndProc: Some(window_proc),
+        hInstance: instance,
+        hCursor: LoadCursorW(None, IDC_ARROW)?,
+        hbrBackground: HBRUSH(std::ptr::null_mut()),
+        lpszClassName: CLASS_NAME,
+        ..Default::default()
+    };
+    if RegisterClassW(&class) == 0 {
+        let error = windows::Win32::Foundation::GetLastError();
+        if error.0 != windows::Win32::Foundation::ERROR_CLASS_ALREADY_EXISTS.0 {
+            return Err(windows::core::Error::from_win32());
+        }
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if message == WM_NCCREATE {
+        let create = &*(lparam.0 as *const CREATESTRUCTW);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
+    }
+    let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut ExplorerWindow;
+    match message {
+        WM_CREATE => {
+            if !state_ptr.is_null() {
+                (*state_ptr).initialize(hwnd, GetModuleHandleW(None).unwrap().into());
+            }
+            LRESULT(0)
+        }
+        WM_SIZE => {
+            if !state_ptr.is_null() {
+                layout_controls(&*state_ptr);
+            }
+            LRESULT(0)
+        }
+        WM_COMMAND => {
+            if !state_ptr.is_null() {
+                let id = (wparam.0 & 0xffff) as usize;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u16;
+                match id {
+                    ID_BACK => (*state_ptr).navigate_back(),
+                    ID_FORWARD => (*state_ptr).navigate_forward(),
+                    ID_UP => (*state_ptr).navigate_up(),
+                    ID_ADDRESS if notification == 13 => (*state_ptr)
+                        .navigate_to(PathBuf::from(get_text((*state_ptr).address)), true),
+                    ID_SEARCH if notification == EN_CHANGE as u16 => (*state_ptr).search(),
+                    _ => {}
+                }
+            }
+            LRESULT(0)
+        }
+        WM_NOTIFY => {
+            if !state_ptr.is_null() {
+                let header = &*(lparam.0 as *const NMHDR);
+                if header.idFrom as usize == ID_LIST && header.code == NM_DBLCLK {
+                    (*state_ptr).activate_selected();
+                }
+            }
+            LRESULT(0)
+        }
+        WM_PAINT => {
+            paint_background(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            if !state_ptr.is_null() {
+                drop(Box::from_raw(state_ptr));
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            }
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
+
+unsafe fn layout_controls(state: &ExplorerWindow) {
+    let mut rect = RECT::default();
+    let _ = GetClientRect(state.hwnd, &mut rect);
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    let button_width = 38;
+    for (index, button) in state.buttons.into_iter().enumerate() {
+        let _ = MoveWindow(
+            button,
+            (index as i32) * button_width,
+            8,
+            button_width,
+            30,
+            true,
+        );
+    }
+    let _ = MoveWindow(
+        state.address,
+        3 * button_width + 8,
+        8,
+        width - 3 * button_width - 220,
+        30,
+        true,
+    );
+    let _ = MoveWindow(state.search, width - 200, 8, 192, 30, true);
+    let _ = MoveWindow(state.list, 8, 46, width - 16, height - 82, true);
+    let _ = MoveWindow(state.status, 8, height - 28, width - 16, 20, true);
+}
+
+unsafe fn create_child(
+    class_name: PCWSTR,
+    title: PCWSTR,
+    ex_style: WINDOW_EX_STYLE,
+    style: WINDOW_STYLE,
+    parent: HWND,
+    instance: HINSTANCE,
+    id: usize,
+) -> HWND {
+    CreateWindowExW(
+        ex_style,
+        class_name,
+        title,
+        style,
+        0,
+        0,
+        0,
+        0,
+        parent,
+        HMENU(id as *mut c_void),
+        instance,
+        None,
+    )
+    .unwrap_or_default()
+}
+
+unsafe fn paint_background(hwnd: HWND) {
+    let mut paint = PAINTSTRUCT::default();
+    let hdc = BeginPaint(hwnd, &mut paint);
+    let mut client = RECT::default();
+    let _ = GetClientRect(hwnd, &mut client);
+    let background = CreateSolidBrush(COLORREF(0x00FAFAFA));
+    FillRect(hdc, &client, background);
+    let _ = DeleteObject(background);
+    let _ = EndPaint(hwnd, &paint);
+}
+
+unsafe fn set_text(hwnd: HWND, text: &str) {
+    let wide = to_wide(text);
+    let _ = SetWindowTextW(hwnd, PCWSTR::from_raw(wide.as_ptr()));
+}
+
+unsafe fn get_text(hwnd: HWND) -> String {
+    let length = GetWindowTextLengthW(hwnd) as usize;
+    let mut buffer = vec![0u16; length + 1];
+    let read = GetWindowTextW(hwnd, &mut buffer) as usize;
+    String::from_utf16_lossy(&buffer[..read])
+}
+
+fn read_entries(path: &Path) -> Vec<Entry> {
+    let mut entries: Vec<_> = std::fs::read_dir(path)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let metadata = entry.metadata().ok()?;
+            Some(Entry {
+                path: entry.path(),
+                name: entry.file_name().to_string_lossy().to_string(),
+                is_directory: metadata.is_dir(),
+                size: metadata.len(),
+            })
+        })
+        .collect();
+    entries.sort_by_key(|entry| (!entry.is_directory, entry.name.to_lowercase()));
+    entries
+}
+
+fn file_type(name: &str) -> &str {
+    Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| match extension.to_ascii_lowercase().as_str() {
+            "exe" | "msi" => "应用程序",
+            "png" | "jpg" | "jpeg" | "gif" | "bmp" => "图片",
+            "txt" | "md" | "rs" | "toml" | "json" => "文本文档",
+            "zip" | "7z" | "rar" => "压缩文件",
+            _ => "文件",
+        })
+        .unwrap_or("文件")
+}
+
+fn format_size(size: u64) -> String {
+    const UNITS: [&str; 4] = ["字节", "KB", "MB", "GB"];
+    let mut value = size as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{} {}", size, UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn to_wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{file_type, format_size};
+    #[test]
+    fn formats_human_readable_sizes() {
+        assert_eq!(format_size(0), "0 字节");
+        assert_eq!(format_size(1024), "1.0 KB");
+        assert_eq!(format_size(1024 * 1024), "1.0 MB");
+    }
+    #[test]
+    fn classifies_common_files() {
+        assert_eq!(file_type("photo.png"), "图片");
+        assert_eq!(file_type("Cargo.toml"), "文本文档");
+        assert_eq!(file_type("unknown.bin"), "文件");
+    }
+}
